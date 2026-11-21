@@ -1,0 +1,1519 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Arbor Stellaris — a Christmas tree of greetings on Stellar</title>
+  <meta name="description"
+    content="A community Christmas tree on the Stellar network. Every star is a greeting stored on-chain, and together they draw the tree. Chart your own star before Christmas.">
+
+  <!-- 
+     To make the site discoverable later:
+       1. Delete the robots meta tag below.
+       2. In robots.txt, change "Disallow: /" to "Allow: /" and add a Sitemap line.
+       3. Add <link rel="canonical"> and <meta property="og:url"> with the final address.
+       4. Make og:image an absolute address (https://your-domain/og-image.png).
+       5. Add "url" to the JSON-LD block below, and publish a sitemap.xml. -->
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+
+  <meta name="theme-color" content="#0A0E1A">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Arbor Stellaris">
+  <meta property="og:title" content="Arbor Stellaris — a Christmas tree charted by its greetings">
+  <meta property="og:description"
+    content="Every star is a greeting stored on the Stellar network. Together they draw the tree. Chart your own before Christmas.">
+  <meta property="og:image" content="og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt"
+    content="A Christmas tree drawn as a constellation of small stars on a dark star-atlas chart, titled Arbor Stellaris.">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Arbor Stellaris",
+  "description": "A community Christmas tree on the Stellar network. Every star is a greeting stored on-chain, and together they draw the tree.",
+  "applicationCategory": "SocialNetworkingApplication",
+  "operatingSystem": "Any",
+  "inLanguage": "en"
+}
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=IBM+Plex+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      --ink: #0A0E1A;
+      --panel: rgba(12, 17, 31, .95);
+      --cream: #F1E8D4;
+      --dim: #A8A08C;
+      --mute: #77715F;
+      --line: rgba(241, 232, 212, .22);
+      --hair: rgba(241, 232, 212, .1);
+      --gold: #E3B866;
+      --frost: #A9C4E8;
+      --err: #E99278;
+      --serif: 'Cormorant Garamond', 'Iowan Old Style', Georgia, serif;
+      --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+      --sheet-w: 412px;
+      --pad: 52px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: var(--ink);
+      color: var(--cream);
+      font: 400 18px/1.4 var(--serif);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #sky {
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #sky.dragging {
+      cursor: grabbing;
+    }
+
+    #sky.pointing {
+      cursor: pointer;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 1px solid var(--cream);
+      outline-offset: 3px;
+    }
+
+    .sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .eyebrow {
+      font: 500 11px/1 var(--mono);
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+
+    .frame {
+      position: fixed;
+      inset: 14px;
+      border: 1px solid var(--line);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .frame::before {
+      content: '';
+      position: absolute;
+      inset: 6px;
+      border: 1px solid var(--hair);
+    }
+
+    .frame i {
+      position: absolute;
+      opacity: .3;
+    }
+
+    .frame .t,
+    .frame .b {
+      left: 6px;
+      right: 6px;
+      height: 6px;
+      background: repeating-linear-gradient(90deg, var(--cream) 0 1px, transparent 1px 16px);
+    }
+
+    .frame .l,
+    .frame .r {
+      top: 6px;
+      bottom: 6px;
+      width: 6px;
+      background: repeating-linear-gradient(0deg, var(--cream) 0 1px, transparent 1px 16px);
+    }
+
+    .frame .t {
+      top: 0;
+    }
+
+    .frame .b {
+      bottom: 0;
+    }
+
+    .frame .l {
+      left: 0;
+    }
+
+    .frame .r {
+      right: 0;
+    }
+
+    .plate {
+      position: absolute;
+      font: 400 10px/1 var(--mono);
+      letter-spacing: .2em;
+      text-transform: uppercase;
+      color: var(--mute);
+      background: var(--ink);
+      padding: 0 10px;
+    }
+
+    .plate.tr {
+      top: -5px;
+      right: 44px;
+    }
+
+    .plate.bl {
+      bottom: -5px;
+      left: 44px;
+    }
+
+    .top {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 3;
+      padding: 46px var(--pad) 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      pointer-events: none;
+      transition: opacity .4s;
+    }
+
+    .top>* {
+      pointer-events: auto;
+    }
+
+    h1 {
+      font: 500 clamp(36px, 5vw, 62px)/.95 var(--serif);
+      letter-spacing: -.012em;
+      margin: 14px 0 10px;
+    }
+
+    .sub {
+      font: italic 400 20px/1.3 var(--serif);
+      color: var(--dim);
+      margin: 0;
+      max-width: 24ch;
+    }
+
+    .stats {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 11px;
+      text-align: right;
+    }
+
+    .stat {
+      font: 400 11px/1 var(--mono);
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+
+    .stat b {
+      font-weight: 500;
+      color: var(--cream);
+    }
+
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--line);
+      margin-top: 8px;
+    }
+
+    .seg button {
+      font: 500 10px/1 var(--mono);
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      padding: 10px 14px;
+      background: none;
+      border: 0;
+      color: var(--dim);
+      cursor: pointer;
+    }
+
+    .seg button[aria-pressed="true"] {
+      background: var(--cream);
+      color: var(--ink);
+    }
+
+    .btn {
+      font: 500 11px/1 var(--mono);
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      color: var(--gold);
+      background: rgba(10, 14, 26, .6);
+      border: 1px solid var(--gold);
+      border-radius: 0;
+      padding: 16px 26px;
+      cursor: pointer;
+      transition: background .2s, color .2s;
+    }
+
+    .btn:hover {
+      background: var(--gold);
+      color: var(--ink);
+    }
+
+    .btn.ghost {
+      color: var(--cream);
+      border-color: var(--line);
+    }
+
+    .btn.ghost:hover {
+      background: var(--cream);
+      color: var(--ink);
+    }
+
+    .link {
+      font: 500 10px/1 var(--mono);
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--dim);
+      background: none;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      padding: 0 0 5px;
+      cursor: pointer;
+      align-self: flex-start;
+    }
+
+    .link:hover {
+      color: var(--cream);
+    }
+
+    .latest {
+      position: fixed;
+      left: var(--pad);
+      bottom: 48px;
+      width: 300px;
+      z-index: 3;
+      transition: opacity .4s;
+    }
+
+    .rows {
+      list-style: none;
+      margin: 12px 0 0;
+      padding: 0;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 62px 1fr;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      background: none;
+      border: 0;
+      border-top: 1px solid var(--hair);
+      padding: 10px 0;
+      cursor: pointer;
+    }
+
+    .row .no {
+      font: 400 11px/1 var(--mono);
+      letter-spacing: .08em;
+      color: var(--gold);
+      padding-top: 6px;
+    }
+
+    .row .g {
+      display: block;
+      font: italic 400 18px/1.25 var(--serif);
+      color: var(--cream);
+      overflow-wrap: anywhere;
+    }
+
+    .row .a {
+      display: block;
+      font: 400 10px/1 var(--mono);
+      letter-spacing: .08em;
+      color: var(--mute);
+      margin-top: 5px;
+    }
+
+    .row:hover .g {
+      color: var(--gold);
+    }
+
+    .legend {
+      position: fixed;
+      right: var(--pad);
+      bottom: 48px;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      font: 400 10px/1 var(--mono);
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--dim);
+      transition: opacity .4s;
+    }
+
+    .legend i {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-left: 10px;
+      vertical-align: middle;
+    }
+
+    .legend .hint {
+      color: var(--mute);
+      margin-top: 6px;
+    }
+
+    .cta {
+      position: fixed;
+      left: 50%;
+      bottom: 44px;
+      transform: translateX(-50%);
+      z-index: 3;
+      text-align: center;
+      transition: opacity .3s;
+    }
+
+    .note {
+      font: 400 10px/1 var(--mono);
+      letter-spacing: .1em;
+      color: var(--mute);
+      margin: 12px 0 0;
+    }
+
+    .label {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 4;
+      width: max-content;
+      max-width: 250px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .2s;
+      padding: 0 0 0 12px;
+      border-left: 1px solid var(--gold);
+    }
+
+    .label.on {
+      opacity: 1;
+    }
+
+    .label.flip {
+      padding: 0 12px 0 0;
+      border-left: 0;
+      border-right: 1px solid var(--gold);
+      text-align: right;
+    }
+
+    .label .no {
+      font: 500 10px/1 var(--mono);
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    .label .g {
+      font: italic 400 21px/1.2 var(--serif);
+      margin: 6px 0 5px;
+      overflow-wrap: anywhere;
+      text-shadow: 0 0 6px var(--ink), 0 0 14px var(--ink), 0 0 22px var(--ink);
+    }
+
+    .label .a {
+      font: 400 10px/1 var(--mono);
+      letter-spacing: .08em;
+      color: var(--dim);
+    }
+
+    .sheet,
+    .cat {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      z-index: 10;
+      background: var(--panel);
+      display: flex;
+      flex-direction: column;
+      transition: transform .5s cubic-bezier(.2, .7, .2, 1);
+    }
+
+    .sheet {
+      right: 0;
+      width: var(--sheet-w);
+      border-left: 1px solid var(--line);
+      transform: translateX(102%);
+      padding: 44px 40px 36px;
+      overflow: auto;
+    }
+
+    .cat {
+      left: 0;
+      width: min(560px, 100%);
+      border-right: 1px solid var(--line);
+      transform: translateX(-102%);
+      padding-top: 44px;
+    }
+
+    body.composing .sheet,
+    body.cataloguing .cat {
+      transform: none;
+    }
+
+    body.composing .cta,
+    body.cataloguing .cta {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sheet,
+    .cat .rows {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(241, 232, 212, .22) transparent;
+    }
+
+    body.cataloguing .latest,
+    body.cataloguing .top .title {
+      opacity: 0;
+    }
+
+    .head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .x {
+      font: 500 10px/1 var(--mono);
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      color: var(--dim);
+      background: none;
+      border: 0;
+      padding: 6px 0;
+      cursor: pointer;
+    }
+
+    .x:hover {
+      color: var(--cream);
+    }
+
+    h2 {
+      font: 500 38px/1 var(--serif);
+      letter-spacing: -.01em;
+      margin: 16px 0 0;
+    }
+
+    .steps {
+      display: flex;
+      list-style: none;
+      padding: 0;
+      margin: 26px 0 30px;
+      border-top: 1px solid var(--hair);
+      border-bottom: 1px solid var(--hair);
+    }
+
+    .steps li {
+      flex: 1;
+      padding: 13px 0 12px;
+      font: 500 10px/1 var(--mono);
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      color: var(--mute);
+      display: flex;
+      align-items: baseline;
+      gap: 9px;
+    }
+
+    .steps b {
+      font: italic 500 18px/1 var(--serif);
+      letter-spacing: 0;
+    }
+
+    .steps li.on {
+      color: var(--gold);
+    }
+
+    .steps li.done {
+      color: var(--dim);
+    }
+
+    .pane {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+    }
+
+    .pane.on {
+      display: flex;
+    }
+
+    textarea {
+      width: 100%;
+      margin-top: 16px;
+      background: transparent;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      border-radius: 0;
+      color: var(--cream);
+      font: italic 400 27px/1.25 var(--serif);
+      resize: none;
+      padding: 0 0 12px;
+      outline: none;
+    }
+
+    textarea::placeholder {
+      color: var(--mute);
+    }
+
+    textarea:focus {
+      border-bottom-color: var(--gold);
+    }
+
+    textarea:focus-visible,
+    .search:focus-visible {
+      outline: none;
+    }
+
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      font: 400 10px/1 var(--mono);
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--dim);
+      margin-top: 11px;
+    }
+
+    .meta .over {
+      color: var(--err);
+    }
+
+    .err {
+      min-height: 16px;
+      font: 400 11px/1.4 var(--mono);
+      color: var(--err);
+      margin: 10px 0 0;
+    }
+
+    .tints {
+      border: 0;
+      padding: 0;
+      margin: 20px 0 0;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tints legend {
+      padding: 0;
+      margin-bottom: 12px;
+    }
+
+    .tint {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid var(--line);
+      padding: 14px 12px;
+      cursor: pointer;
+      font: 500 10px/1 var(--mono);
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+
+    .tint i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex: none;
+    }
+
+    .tint:has(input:checked) {
+      border-color: var(--cream);
+      color: var(--cream);
+    }
+
+    .tint:has(input:focus-visible) {
+      outline: 1px solid var(--cream);
+      outline-offset: 3px;
+    }
+
+    .actions {
+      margin-top: auto;
+      padding-top: 28px;
+      display: flex;
+      gap: 10px;
+    }
+
+    .actions .btn {
+      flex: 1;
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+
+    .place {
+      font: 500 44px/1 var(--serif);
+      letter-spacing: -.01em;
+      margin: 14px 0 10px;
+    }
+
+    .hint-text {
+      font: italic 400 19px/1.4 var(--serif);
+      color: var(--dim);
+      margin: 0 0 20px;
+    }
+
+    .summary {
+      margin: 0;
+    }
+
+    .summary div {
+      display: grid;
+      grid-template-columns: 104px 1fr;
+      gap: 12px;
+      padding: 13px 0;
+      border-top: 1px solid var(--hair);
+      align-items: baseline;
+    }
+
+    .summary dt {
+      font: 500 10px/1.3 var(--mono);
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+
+    .summary dd {
+      margin: 0;
+      font: 400 19px/1.25 var(--serif);
+      overflow-wrap: anywhere;
+    }
+
+    .summary dd.it {
+      font-style: italic;
+    }
+
+    .fine {
+      font: 400 10px/1.7 var(--mono);
+      letter-spacing: .05em;
+      color: var(--mute);
+      margin: 16px 0 0;
+    }
+
+    .status {
+      font: italic 400 24px/1.3 var(--serif);
+      margin: 10px 0 0;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .status::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--gold);
+      animation: pulse 1.1s ease-in-out infinite;
+      flex: none;
+    }
+
+    @keyframes pulse {
+      50% {
+        opacity: .2;
+        transform: scale(.6);
+      }
+    }
+
+    .done-h {
+      font: 500 34px/1.05 var(--serif);
+      margin: 6px 0 12px;
+    }
+
+    .cat header {
+      padding: 0 40px 6px;
+    }
+
+    .search {
+      width: 100%;
+      margin-top: 22px;
+      background: none;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      border-radius: 0;
+      color: var(--cream);
+      font: 400 12px/1 var(--mono);
+      letter-spacing: .06em;
+      padding: 13px 0;
+      outline: none;
+    }
+
+    .search::placeholder {
+      color: var(--mute);
+    }
+
+    .search:focus {
+      border-bottom-color: var(--gold);
+    }
+
+    .count {
+      font: 400 10px/1 var(--mono);
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: var(--mute);
+      margin: 14px 0 12px;
+    }
+
+    .cat .rows {
+      overflow: auto;
+      flex: 1;
+      margin: 0;
+      padding: 0 40px 40px;
+    }
+
+    .empty {
+      font: italic 400 19px/1.4 var(--serif);
+      color: var(--dim);
+      padding: 18px 0;
+    }
+
+    @media (max-width: 760px) {
+      :root {
+        --pad: 30px;
+      }
+
+      .frame {
+        inset: 8px;
+      }
+
+      .plate.tr {
+        right: 24px;
+      }
+
+      .plate.bl {
+        left: 24px;
+      }
+
+      .top {
+        padding-top: 36px;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .sub {
+        font-size: 17px;
+      }
+
+      .stats {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 18px;
+        text-align: left;
+      }
+
+      .seg {
+        margin-top: 0;
+      }
+
+      .latest,
+      .legend {
+        display: none;
+      }
+
+      .cta {
+        bottom: 34px;
+        width: calc(100% - 60px);
+      }
+
+      .cta .btn {
+        width: 100%;
+      }
+
+      .sheet {
+        top: auto;
+        left: 0;
+        width: 100%;
+        max-height: 88dvh;
+        border-left: 0;
+        border-top: 1px solid var(--line);
+        transform: translateY(102%);
+        padding: 24px 26px 26px;
+      }
+
+      body.composing .top {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      body.composing .top>* {
+        pointer-events: none;
+      }
+
+      h2 {
+        font-size: 30px;
+        margin-top: 10px;
+      }
+
+      .steps {
+        margin: 16px 0 18px;
+      }
+
+      textarea {
+        font-size: 23px;
+      }
+
+      .place {
+        font-size: 36px;
+      }
+
+      .cat header {
+        padding: 0 26px 6px;
+      }
+
+      .cat .rows {
+        padding: 0 26px 30px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+      .sheet,
+      .cat,
+      .top,
+      .cta,
+      .label {
+        transition: none;
+      }
+
+      .status::before {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <noscript>
+    <p
+      style="position: fixed; left: 52px; right: 52px; bottom: 120px; z-index: 5; margin: 0; font: italic 400 20px/1.4 Georgia, serif; color: #A8A08C;">
+      Arbor Stellaris is a community Christmas tree on the Stellar network, drawn from greetings. Turn on JavaScript to
+      see the tree and add your own star.</p>
+  </noscript>
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <canvas id="sky" role="img"
+    aria-label="A tree-shaped constellation. Each bright star is one greeting; faint points are free places. Open the catalogue for a readable list."></canvas>
+
+  <div class="frame" aria-hidden="true">
+    <i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i>
+    <span class="plate tr">Tab. XXV</span>
+    <span class="plate bl">Epoch MMXXVI</span>
+  </div>
+
+  <div class="top" id="top">
+    <div class="title">
+      <span class="eyebrow">Stellar · Testnet</span>
+      <h1>Arbor Stellaris</h1>
+      <p class="sub">A Christmas tree charted by its greetings</p>
+    </div>
+    <div class="stats">
+      <span class="stat"><b id="n-charted">0</b> / 1,000 charted</span>
+      <span class="stat" id="nights"></span>
+      <span class="seg" role="group" aria-label="View">
+        <button id="v-atlas" aria-pressed="true">Atlas</button>
+        <button id="v-cat" aria-pressed="false">Catalogue</button>
+      </span>
+    </div>
+  </div>
+
+  <section class="latest" aria-label="Latest entries">
+    <span class="eyebrow">Latest entries</span>
+    <ol class="rows" id="latest"></ol>
+  </section>
+
+  <div class="legend" aria-hidden="true">
+    <span>Amber<i style="background: var(--gold)"></i></span>
+    <span>Ivory<i style="background: var(--cream)"></i></span>
+    <span>Frost<i style="background: var(--frost)"></i></span>
+    <span>Uncharted<i
+        style="background: var(--mute); width: 3px; height: 3px; margin-left: 12px; margin-right: 2px"></i></span>
+    <span class="hint">Drag to turn the tree</span>
+  </div>
+
+  <div class="cta">
+    <button class="btn" id="open">Chart your star</button>
+    <p class="note">Design prototype · sample data · nothing is sent</p>
+  </div>
+
+  <div class="label" id="label" aria-hidden="true">
+    <div class="no"></div>
+    <div class="g"></div>
+    <div class="a"></div>
+  </div>
+
+  <aside class="sheet" id="sheet" role="dialog" aria-labelledby="sheet-h" inert>
+    <div class="head"><span class="eyebrow">New entry</span><button class="x" id="close">Close</button></div>
+    <h2 id="sheet-h">Chart a star</h2>
+    <ol class="steps" id="steps">
+      <li data-s="write"><b>I</b>Write</li>
+      <li data-s="place"><b>II</b>Place</li>
+      <li data-s="sign"><b>III</b>Sign</li>
+    </ol>
+
+    <section class="pane" data-pane="write">
+      <label class="eyebrow" for="msg">Your greeting</label>
+      <textarea id="msg" rows="3" placeholder="Warm wishes"></textarea>
+      <div class="meta"><span id="bytes">0 / 140 bytes</span><span>Public and permanent</span></div>
+      <p class="err" id="err" role="alert"></p>
+      <fieldset class="tints">
+        <legend class="eyebrow">Starlight</legend>
+        <label class="tint"><input class="sr" type="radio" name="tint" value="0"><i
+            style="background: var(--gold)"></i>Amber</label>
+        <label class="tint"><input class="sr" type="radio" name="tint" value="1" checked><i
+            style="background: var(--cream)"></i>Ivory</label>
+        <label class="tint"><input class="sr" type="radio" name="tint" value="2"><i
+            style="background: var(--frost)"></i>Frost</label>
+      </fieldset>
+      <div class="actions"><button class="btn" id="to-place">Choose its place</button></div>
+    </section>
+
+    <section class="pane" data-pane="place">
+      <span class="eyebrow">Its place on the tree</span>
+      <p class="place" id="place-no"></p>
+      <p class="hint-text" id="place-where"></p>
+      <button class="link" id="reroll">Pick another for me</button>
+      <div class="actions">
+        <button class="btn ghost" data-go="write">Back</button>
+        <button class="btn" data-go="sign">Continue</button>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="sign">
+      <dl class="summary">
+        <div>
+          <dt>Greeting</dt>
+          <dd class="it" id="s-msg"></dd>
+        </div>
+        <div>
+          <dt>Place</dt>
+          <dd id="s-place"></dd>
+        </div>
+        <div>
+          <dt>Starlight</dt>
+          <dd id="s-tint"></dd>
+        </div>
+        <div>
+          <dt>Network fee</dt>
+          <dd>About 0.06 XLM</dd>
+        </div>
+      </dl>
+      <p class="fine">One star per wallet. Greetings are public and can't be edited or removed.</p>
+      <div class="actions">
+        <button class="btn ghost" data-go="place">Back</button>
+        <button class="btn" id="sign">Connect and sign</button>
+      </div>
+      <p class="fine">Prototype: no wallet opens and nothing is sent.</p>
+    </section>
+
+    <section class="pane" data-pane="sending">
+      <span class="eyebrow">In progress</span>
+      <p class="status" id="status" role="status"></p>
+    </section>
+
+    <section class="pane" data-pane="done">
+      <span class="eyebrow">Charted</span>
+      <p class="done-h">Your star is on the tree</p>
+      <p class="hint-text" id="done-text"></p>
+      <button class="link" id="copy">Copy link to your star</button>
+      <div class="actions"><button class="btn" id="done-close">Back to the tree</button></div>
+    </section>
+  </aside>
+
+  <aside class="cat" id="cat" role="dialog" aria-labelledby="cat-h" inert>
+    <header>
+      <div class="head"><span class="eyebrow">Index</span><button class="x" id="cat-close">Close</button></div>
+      <h2 id="cat-h">Catalogue of stars</h2>
+      <input class="search" id="search" type="search" placeholder="Search a greeting, number or address"
+        aria-label="Search the catalogue">
+      <p class="count" id="cat-count"></p>
+    </header>
+    <ol class="rows" id="cat-rows"></ol>
+  </aside>
+
+  <script>
+    (() => {
+      const N = 1000, LIMIT = 140, GA = Math.PI * (3 - Math.sqrt(5)), PHI = 0.24, TAU = Math.PI * 2;
+      const TINTS = [{ name: 'Amber', rgb: '227,184,102' }, { name: 'Ivory', rgb: '241,232,212' }, { name: 'Frost', rgb: '169,196,232' }];
+      const POOL = [
+        'Merry Christmas from Lisbon', 'Peace and low fees to all', 'Happy holidays, builders', 'God jul från Stockholm',
+        'Feliz Natal a todos', 'Frohe Weihnachten aus Berlin', 'Joyeux Noël à toute la communauté', 'Buone feste a tutti',
+        'Wesołych Świąt', 'Linksmų Kalėdų visiems', 'Feliz Navidad desde Buenos Aires', 'Warm wishes to every validator',
+        'May your ledgers always close', 'Light, rest and good company', 'To the next year of building',
+        'Thank you for a kind community', 'Hyvää joulua', 'Vrolijk kerstfeest', 'Crăciun fericit', 'Maligayang Pasko',
+        'Boas festas do Brasil', 'Sending warmth from Lagos', 'Snow here, sunshine wherever you are',
+        'For my mother, who taught me to give', 'Five seconds to finality, a lifetime of friends', 'Glædelig jul',
+        'Nollaig shona daoibh', 'Season’s greetings from Nairobi', 'The first star I ever charted', 'メリークリスマス',
+        '즐거운 성탄절 보내세요', 'С Рождеством', 'Καλά Χριστούγεννα', 'Joy to the whole network'
+      ];
+      const $ = s => document.querySelector(s);
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      let seed = 20261225;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+      const fakeAddr = () => { let s = 'G'; for (let i = 0; i < 55; i++) s += B32[Math.floor(rnd() * 32)]; return s; };
+      const short = a => a.slice(0, 4) + '…' + a.slice(-4);
+      const no = slot => 'No. ' + (slot + 1);
+      const bytes = s => new TextEncoder().encode(s).length;
+
+      const T = new Float32Array(N), RAD = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        const t = Math.sqrt((i + 0.5) / N), tier = t * 5 - Math.floor(t * 5);
+        T[i] = t; RAD[i] = (0.08 + 0.92 * t) * (0.78 + 0.22 * tier);
+      }
+      const where = slot => T[slot] < 0.45 ? 'the crown' : T[slot] < 0.75 ? 'the middle boughs' : 'the lower boughs';
+
+      const stars = new Map();
+      const arrivals = [];
+      (() => {
+        const order = Array.from({ length: N }, (_, i) => i);
+        for (let i = N - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1));[order[i], order[j]] = [order[j], order[i]]; }
+        for (let k = 0; k < 412; k++) {
+          const r = rnd();
+          const e = { slot: order[k], msg: POOL[Math.floor(rnd() * POOL.length)], addr: fakeAddr(), tint: r < 0.3 ? 0 : r < 0.8 ? 1 : 2, mag: 0.75 + Math.pow(rnd(), 2.2) * 1.1 };
+          stars.set(e.slot, e); arrivals.push(e);
+        }
+      })();
+
+      const bg = $('#bg'), sky = $('#sky'), bctx = bg.getContext('2d'), ctx = sky.getContext('2d');
+      const labelEl = $('#label'), sheet = $('#sheet'), cat = $('#cat');
+      let W = 0, H = 0, DPR = 1;
+      const view = { cx: 0, top: 0, hc: 0, ready: false };
+      const sx = new Float32Array(N), sy = new Float32Array(N), sz = new Float32Array(N);
+      let rot = 0.6, vel = 0, rotGoal = null, dragging = false;
+      let hover = null, selected = null, chosen = null, step = null, mine = null, labelKey = '';
+      const christmas = (() => { const d = new Date(); return d.getMonth() === 11 && d.getDate() >= 25; })();
+
+      function resize() {
+        W = window.innerWidth; H = window.innerHeight; DPR = Math.min(2, window.devicePixelRatio || 1);
+        for (const c of [bg, sky]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+        drawBg();
+        view.ready = false;
+      }
+
+      function drawBg() {
+        bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        const g = bctx.createRadialGradient(W / 2, H * 0.5, 0, W / 2, H * 0.5, Math.max(W, H) * 0.7);
+        g.addColorStop(0, '#111A30'); g.addColorStop(1, '#0A0E1A');
+        bctx.fillStyle = g; bctx.fillRect(0, 0, W, H);
+        const ox = W / 2, oy = H * 0.52, max = Math.hypot(W, H);
+        bctx.lineWidth = 1;
+        bctx.strokeStyle = 'rgba(241,232,212,0.045)';
+        for (let r = 110; r < max; r += 110) { bctx.beginPath(); bctx.arc(ox, oy, r, 0, TAU); bctx.stroke(); }
+        bctx.strokeStyle = 'rgba(241,232,212,0.03)';
+        for (let a = 0; a < 24; a++) {
+          const c = Math.cos(a * TAU / 24), s = Math.sin(a * TAU / 24);
+          bctx.beginPath(); bctx.moveTo(ox + c * 110, oy + s * 110); bctx.lineTo(ox + c * max, oy + s * max); bctx.stroke();
+        }
+        let s2 = 4242;
+        const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < 240; i++) {
+          bctx.fillStyle = 'rgba(241,232,212,' + (0.06 + r2() * 0.22).toFixed(3) + ')';
+          bctx.beginPath(); bctx.arc(r2() * W, r2() * H, 0.4 + r2() * 0.8, 0, TAU); bctx.fill();
+        }
+      }
+
+      function target() {
+        const composing = document.body.classList.contains('composing');
+        const m = W <= 760;
+        const x0 = (!m && document.body.classList.contains('cataloguing')) ? cat.offsetWidth : 0;
+        const x1 = (!m && composing) ? W - sheet.offsetWidth : W;
+        const y1 = (m && composing) ? H - sheet.offsetHeight : H;
+        const mt = m ? (composing ? 62 : 250) : Math.max(124, H * 0.17);
+        const mb = m ? (composing ? 26 : 128) : Math.max(120, H * 0.17);
+        const availH = Math.max(120, y1 - mt - mb), availW = Math.max(160, x1 - x0 - 72);
+        const k = Math.cos(PHI) + 0.42 * Math.sin(PHI);
+        const hc = Math.min(availH / k, availW / 0.95);
+        return { cx: (x0 + x1) / 2, top: mt + (availH - hc * k) / 2, hc };
+      }
+
+      function turnTo(slot) {
+        if (still) { rot = Math.PI / 2 - slot * GA; return; }
+        const goal = Math.PI / 2 - slot * GA;
+        rotGoal = goal + TAU * Math.round((rot - goal) / TAU);
+      }
+
+      function sparkle(x, y, r) {
+        ctx.beginPath();
+        ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r * 0.72, y);
+        ctx.quadraticCurveTo(x, y, x, y + r); ctx.quadraticCurveTo(x, y, x - r * 0.72, y);
+        ctx.quadraticCurveTo(x, y, x, y - r); ctx.closePath();
+      }
+
+      function draw(time) {
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        const { cx, top, hc } = view, R = hc * 0.42, cp = Math.cos(PHI), sp = Math.sin(PHI);
+        const scale = Math.max(0.62, Math.min(1.3, hc / 560));
+        const placing = step === 'place';
+
+        const apexY = top - hc * 0.06;
+        ctx.strokeStyle = 'rgba(241,232,212,0.16)'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
+        ctx.beginPath(); ctx.moveTo(cx, apexY + 14); ctx.lineTo(cx, top + hc * cp + hc * 0.06); ctx.stroke();
+        ctx.setLineDash([]);
+
+        for (let k = 1; k <= 5; k++) {
+          const t = k / 5, rx = R * (0.08 + 0.92 * t), cy = top + t * hc * cp;
+          ctx.strokeStyle = 'rgba(241,232,212,' + (k === 5 ? 0.2 : 0.08) + ')';
+          ctx.beginPath(); ctx.ellipse(cx, cy, rx, rx * sp, 0, 0, TAU); ctx.stroke();
+          if (k === 5) {
+            for (let j = 0; j < 72; j++) {
+              const a = j * TAU / 72 + rot, c = Math.cos(a), s = Math.sin(a), len = j % 6 === 0 ? 9 : 4;
+              const px = cx + rx * c, py = cy + rx * sp * s;
+              ctx.strokeStyle = 'rgba(241,232,212,' + (s > 0 ? 0.34 : 0.1) + ')';
+              ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + c * len, py + s * sp * len + (s > 0 ? len * 0.35 : -len * 0.35)); ctx.stroke();
+            }
+          }
+        }
+
+        sparkle(cx, apexY, Math.max(11, hc * 0.034));
+        if (christmas) { ctx.fillStyle = '#E3B866'; ctx.fill(); }
+        else { ctx.strokeStyle = '#E3B866'; ctx.lineWidth = 1; ctx.stroke(); }
+        ctx.font = '500 10px "IBM Plex Mono", monospace'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(168,160,140,0.9)';
+        const capX = cx + Math.max(11, hc * 0.034) + 12;
+        let cap = christmas ? 'S T E L L A   P R I M A' : 'L I G H T S   O N   2 5   D E C';
+        if (capX + ctx.measureText(cap).width > W - 34) cap = christmas ? 'L I T' : '2 5   D E C';
+        ctx.fillText(cap, capX, apexY);
+
+        for (let i = 0; i < N; i++) {
+          const r = R * RAD[i], a = i * GA + rot, c = Math.cos(a), s = Math.sin(a);
+          sx[i] = cx + r * c * (1 + 0.1 * s * RAD[i]);
+          sy[i] = top + T[i] * hc * cp + r * s * sp;
+          sz[i] = (s + 1) / 2;
+        }
+
+        ctx.fillStyle = '#F1E8D4';
+        for (let i = 0; i < N; i++) {
+          if (stars.has(i)) continue;
+          ctx.globalAlpha = placing ? 0.2 + 0.45 * sz[i] : 0.07 + 0.13 * sz[i];
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], placing ? 1.3 * scale : 0.95 * scale, 0, TAU); ctx.fill();
+        }
+
+        for (const e of stars.values()) {
+          const i = e.slot, z = sz[i];
+          const tw = still ? 1 : 0.84 + 0.16 * Math.sin(time * (1.1 + (i % 7) * 0.23) + i * 12.9898);
+          const alpha = (0.26 + 0.74 * z) * tw * (placing ? 0.55 : 1);
+          const r = (0.9 + e.mag * 1.15) * (0.62 + 0.5 * z) * scale;
+          ctx.fillStyle = 'rgb(' + TINTS[e.tint].rgb + ')';
+          if (e.mag > 1.1) { ctx.globalAlpha = alpha * 0.1; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 2.8, 0, TAU); ctx.fill(); }
+          ctx.globalAlpha = alpha;
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, TAU); ctx.fill();
+          if (e.mag > 1.3 && z > 0.45) {
+            ctx.strokeStyle = 'rgb(' + TINTS[e.tint].rgb + ')'; ctx.lineWidth = 0.6; ctx.globalAlpha = alpha * 0.55;
+            const f = r * 3.4;
+            ctx.beginPath(); ctx.moveTo(sx[i] - f, sy[i]); ctx.lineTo(sx[i] + f, sy[i]); ctx.moveTo(sx[i], sy[i] - f); ctx.lineTo(sx[i], sy[i] + f); ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        if (mine !== null) { ctx.strokeStyle = 'rgba(227,184,102,0.75)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sx[mine], sy[mine], 7 * scale, 0, TAU); ctx.stroke(); }
+
+        const drafting = (step === 'place' || step === 'sign' || step === 'sending') && chosen !== null;
+        if (placing && hover !== null && hover !== chosen) {
+          ctx.strokeStyle = 'rgba(241,232,212,0.6)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(sx[hover], sy[hover], 8, 0, TAU); ctx.stroke();
+        }
+        const focus = drafting ? chosen : (hover !== null ? hover : selected);
+        if (focus === null) { setLabel(null); return; }
+
+        const fx = sx[focus], fy = sy[focus];
+        if (drafting) {
+          ctx.fillStyle = 'rgb(' + TINTS[tint()].rgb + ')';
+          ctx.beginPath(); ctx.arc(fx, fy, 3 * scale, 0, TAU); ctx.fill();
+        }
+        const ring = drafting && !still ? 10 + 2.5 * Math.sin(time * 3) : 10;
+        ctx.strokeStyle = '#E3B866'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(fx, fy, ring, 0, TAU); ctx.stroke();
+
+        const roomR = W - 30 - (fx + 44), roomL = fx - 44 - 30;
+        let flip = fx < cx;
+        if ((flip ? roomL : roomR) < 200) flip = roomL > roomR;
+        labelEl.style.maxWidth = Math.max(120, Math.min(250, flip ? roomL : roomR)) + 'px';
+        const lw = labelEl.offsetWidth;
+        const lx = fx + (flip ? -44 : 44);
+        const ly = Math.max(34, Math.min(H - labelEl.offsetHeight - 34, fy - 46));
+        ctx.strokeStyle = 'rgba(227,184,102,0.7)';
+        ctx.beginPath(); ctx.moveTo(fx + (flip ? -8 : 8), fy - 7); ctx.lineTo(lx, ly + 8); ctx.stroke();
+        setLabel(focus, drafting, lx, ly, flip, lw);
+      }
+
+      function setLabel(slot, drafting, lx, ly, flip, lw) {
+        if (slot === null) { labelEl.classList.remove('on'); labelKey = ''; return; }
+        const draft = $('#msg').value.trim();
+        const key = slot + '|' + (drafting ? 'd' + draft : 's');
+        if (key !== labelKey) {
+          labelKey = key;
+          const e = stars.get(slot);
+          labelEl.children[0].textContent = no(slot) + (drafting ? ' · your star' : (slot === mine ? ' · your star' : ''));
+          labelEl.children[1].textContent = drafting ? (draft || 'Your greeting') : e.msg;
+          labelEl.children[2].textContent = drafting ? 'Not yet signed' : short(e.addr);
+        }
+        labelEl.classList.toggle('flip', flip);
+        labelEl.style.transform = 'translate(' + Math.round(flip ? lx - lw : lx) + 'px,' + Math.round(ly) + 'px)';
+        labelEl.classList.add('on');
+      }
+
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        const tg = target();
+        if (!view.ready) { Object.assign(view, tg); view.ready = true; }
+        else { const k = Math.min(1, dt * 5); view.cx += (tg.cx - view.cx) * k; view.top += (tg.top - view.top) * k; view.hc += (tg.hc - view.hc) * k; }
+        if (!dragging) {
+          if (rotGoal !== null) {
+            const d = rotGoal - rot; rot += d * Math.min(1, dt * 3.5); vel = 0;
+            if (Math.abs(d) < 0.002) rotGoal = null;
+          } else {
+            const paused = still || hover !== null || selected !== null || step === 'place' || step === 'sign' || step === 'sending';
+            vel += ((paused ? 0 : 0.07) - vel) * Math.min(1, dt * 2);
+            rot += vel * dt;
+          }
+        }
+        draw(now / 1000);
+        requestAnimationFrame(frame);
+      }
+
+      function nearest(x, y, wantEmpty, reach) {
+        let best = null, bd = reach * reach;
+        for (let i = 0; i < N; i++) {
+          if (stars.has(i) === wantEmpty || sz[i] < 0.38) continue;
+          const dx = sx[i] - x, dy = sy[i] - y, d = dx * dx + dy * dy;
+          if (d < bd) { bd = d; best = i; }
+        }
+        return best;
+      }
+
+      let downX = 0, lastX = 0, moved = 0;
+      sky.addEventListener('pointerdown', e => {
+        dragging = true; rotGoal = null; downX = lastX = e.clientX; moved = 0;
+        sky.setPointerCapture(e.pointerId); sky.classList.add('dragging');
+      });
+      sky.addEventListener('pointermove', e => {
+        if (dragging) {
+          const dx = e.clientX - lastX; lastX = e.clientX; moved = Math.max(moved, Math.abs(e.clientX - downX));
+          if (moved > 4) { rot += dx * 0.006; vel = Math.max(-3, Math.min(3, dx * 0.36)); hover = null; }
+          return;
+        }
+        if (e.pointerType === 'touch') return;
+        hover = nearest(e.clientX, e.clientY, step === 'place', 18);
+        sky.classList.toggle('pointing', hover !== null);
+      });
+      const release = e => {
+        if (!dragging) return;
+        dragging = false; sky.classList.remove('dragging');
+        if (moved > 4 || e.type === 'pointercancel') return;
+        const reach = e.pointerType === 'touch' ? 30 : 18;
+        if (step === 'place') {
+          const s = nearest(e.clientX, e.clientY, true, reach + 6);
+          if (s !== null) { chosen = s; hover = null; showPlace(); }
+        } else if (step === null || step === 'done') {
+          const s = nearest(e.clientX, e.clientY, false, reach);
+          select(s, false);
+        }
+      };
+      sky.addEventListener('pointerup', release);
+      sky.addEventListener('pointercancel', release);
+      sky.addEventListener('pointerleave', () => { if (!dragging) { hover = null; sky.classList.remove('pointing'); } });
+
+      function select(slot, turn) {
+        selected = slot;
+        if (slot !== null && turn) turnTo(slot);
+        try { history.replaceState(null, '', slot === null ? location.pathname + location.search : '#star-' + (slot + 1)); } catch (err) { }
+      }
+
+      function row(e) {
+        const li = document.createElement('li'), b = document.createElement('button');
+        b.className = 'row'; b.type = 'button';
+        const n = document.createElement('span'); n.className = 'no'; n.textContent = no(e.slot);
+        const body = document.createElement('span');
+        const g = document.createElement('span'); g.className = 'g'; g.textContent = e.msg;
+        const a = document.createElement('span'); a.className = 'a'; a.textContent = e.slot === mine ? 'Your wallet' : short(e.addr);
+        body.append(g, a); b.append(n, body);
+        b.addEventListener('click', () => { closeCat(); select(e.slot, true); });
+        li.append(b); return li;
+      }
+
+      function refresh() {
+        $('#n-charted').textContent = stars.size.toLocaleString('en-US');
+        $('#latest').replaceChildren(...arrivals.slice(-3).reverse().map(row));
+      }
+
+      function nights() {
+        const now = new Date(), y = now.getFullYear();
+        let x = new Date(y, 11, 25);
+        if (christmas) return 'Merry Christmas';
+        if (now > x) x = new Date(y + 1, 11, 25);
+        const n = Math.ceil((x - now) / 864e5);
+        return n + (n === 1 ? ' night' : ' nights') + ' to Christmas';
+      }
+
+      function buildCat() {
+        const q = $('#search').value.trim().toLowerCase();
+        const all = [...stars.values()].sort((a, b) => a.slot - b.slot);
+        const hit = q ? all.filter(e => e.msg.toLowerCase().includes(q) || e.addr.toLowerCase().includes(q) || String(e.slot + 1) === q.replace(/^no\.?\s*/, '')) : all;
+        $('#cat-count').textContent = hit.length.toLocaleString('en-US') + (hit.length === 1 ? ' entry' : ' entries');
+        if (hit.length) $('#cat-rows').replaceChildren(...hit.map(row));
+        else { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'No star matches that search.'; $('#cat-rows').replaceChildren(li); }
+      }
+      function openCat() {
+        closeSheet();
+        document.body.classList.add('cataloguing'); cat.inert = false;
+        $('#v-cat').setAttribute('aria-pressed', 'true'); $('#v-atlas').setAttribute('aria-pressed', 'false');
+        buildCat(); $('#search').focus({ preventScroll: true });
+      }
+      function closeCat() {
+        document.body.classList.remove('cataloguing'); cat.inert = true;
+        $('#v-cat').setAttribute('aria-pressed', 'false'); $('#v-atlas').setAttribute('aria-pressed', 'true');
+      }
+
+      const tint = () => Number(document.querySelector('input[name="tint"]:checked').value);
+      function suggest() {
+        const free = [];
+        for (let i = 0; i < N; i++) if (!stars.has(i) && i !== chosen) free.push(i);
+        return free[Math.floor(Math.random() * free.length)];
+      }
+      function showPlace() {
+        $('#place-no').textContent = no(chosen);
+        $('#place-where').textContent = 'In ' + where(chosen) + '. Tap any faint point on the tree to move it.';
+        turnTo(chosen);
+      }
+      function setStep(s) {
+        step = s;
+        const order = ['write', 'place', 'sign'], at = s === 'sending' || s === 'done' ? 3 : order.indexOf(s);
+        document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.pane === s));
+        document.querySelectorAll('#steps li').forEach((li, i) => { li.classList.toggle('on', i === at); li.classList.toggle('done', i < at); });
+        if (s === 'place') { if (chosen === null) chosen = suggest(); showPlace(); }
+        if (s === 'sign') {
+          $('#s-msg').textContent = $('#msg').value.trim();
+          $('#s-place').textContent = no(chosen) + ', ' + where(chosen);
+          $('#s-tint').textContent = TINTS[tint()].name;
+        }
+      }
+      function openSheet() {
+        if (mine !== null) { select(mine, true); return; }
+        closeCat(); select(null, false);
+        document.body.classList.add('composing'); sheet.inert = false;
+        setStep('write'); $('#msg').focus({ preventScroll: true });
+      }
+      function closeSheet() {
+        if (step === 'sending') return;
+        document.body.classList.remove('composing'); sheet.inert = true;
+        if (step !== 'done') chosen = null;
+        step = null;
+      }
+      function validate() {
+        const v = $('#msg').value.trim(), err = $('#err');
+        if (!v) { err.textContent = 'Write a greeting first.'; return false; }
+        if (bytes(v) > LIMIT) { err.textContent = 'That is ' + bytes(v) + ' bytes. Shorten it to ' + LIMIT + ' or fewer.'; return false; }
+        err.textContent = ''; return true;
+      }
+
+      $('#open').addEventListener('click', openSheet);
+      $('#close').addEventListener('click', closeSheet);
+      $('#done-close').addEventListener('click', closeSheet);
+      $('#v-cat').addEventListener('click', openCat);
+      $('#v-atlas').addEventListener('click', closeCat);
+      $('#cat-close').addEventListener('click', closeCat);
+      $('#search').addEventListener('input', buildCat);
+      $('#msg').addEventListener('input', () => {
+        const b = bytes($('#msg').value.trim()), el = $('#bytes');
+        el.textContent = b + ' / ' + LIMIT + ' bytes'; el.classList.toggle('over', b > LIMIT);
+        $('#err').textContent = '';
+      });
+      $('#to-place').addEventListener('click', () => { if (validate()) setStep('place'); });
+      $('#reroll').addEventListener('click', () => { chosen = suggest(); showPlace(); });
+      document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => setStep(b.dataset.go)));
+      $('#sign').addEventListener('click', () => {
+        if (!validate()) { setStep('write'); return; }
+        setStep('sending');
+        $('#status').textContent = 'Waiting for your signature';
+        setTimeout(() => { $('#status').textContent = 'Confirming on the ledger'; }, 1300);
+        setTimeout(() => {
+          const e = { slot: chosen, msg: $('#msg').value.trim(), addr: fakeAddr(), tint: tint(), mag: 1.45 };
+          stars.set(e.slot, e); arrivals.push(e); mine = e.slot;
+          refresh(); select(mine, false);
+          $('#done-text').textContent = no(mine) + ', in ' + where(mine) + ', now carries your greeting.';
+          $('#open').textContent = 'Find your star';
+          setStep('done');
+        }, 2900);
+      });
+      $('#copy').addEventListener('click', async () => {
+        const b = $('#copy');
+        try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link copied'; }
+        catch (err) { b.textContent = 'Couldn’t copy. Copy the address bar instead'; }
+      });
+      window.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if (document.body.classList.contains('cataloguing')) closeCat(); else closeSheet();
+      });
+      window.addEventListener('resize', resize);
+
+      resize(); refresh();
+      $('#nights').textContent = nights();
+      const m = /^#star-(\d+)$/.exec(location.hash);
+      if (m && stars.has(Number(m[1]) - 1)) { selected = Number(m[1]) - 1; rot = Math.PI / 2 - selected * GA; }
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+
+</html>
