@@ -190,8 +190,9 @@ function draw(time) {
   ctx.strokeStyle = '#E3B866'; ctx.lineWidth = 1.1; ctx.stroke();
   ctx.fillStyle = '#E3B866'; ctx.beginPath(); ctx.arc(cx, starY, 1.7, 0, TAU); ctx.fill();
   // Its caption sits centred above it, when there is room.
-  const capY = starY - starR - 15;
-  if (capY > 30) {
+  // It is left out while a panel is open: the tree moves sideways then, and the caption would run into the header.
+  const capY = starY - starR - 15, panelOpen = document.body.classList.contains('composing') || document.body.classList.contains('cataloguing');
+  if (capY > 30 && !panelOpen) {
     ctx.font = '500 11px "IBM Plex Mono", monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(168,160,140,0.9)';
     ctx.fillText(christmas ? 'S T E L L A   P R I M A' : 'L I G H T S   O N   2 5   D E C', cx, capY);

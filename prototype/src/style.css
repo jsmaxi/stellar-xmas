@@ -1336,3 +1336,16 @@ body.resizing .cat {
   margin-bottom: -6px;
   transform: rotate(-16deg);
 }
+
+/* With the compose sheet open on a laptop-width screen the tree slides under the title, so the title steps aside.
+   Wider screens have room for both. Phones already hide the whole header while composing. */
+.top .title {
+  transition: opacity .4s;
+}
+
+@media (min-width: 761px) and (max-width: 1420px) {
+  body.composing .top .title {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
