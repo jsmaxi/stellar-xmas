@@ -2,7 +2,22 @@
 // main.js loads this file on demand, so the tree appears before any wallet code is fetched.
 import { StellarWalletsKit } from '@creit-tech/stellar-wallets-kit/sdk';
 import { KitEventType, Networks, SwkAppDarkTheme } from '@creit-tech/stellar-wallets-kit/types';
-import { defaultModules } from '@creit-tech/stellar-wallets-kit/modules/utils';
+import { AlbedoModule } from '@creit-tech/stellar-wallets-kit/modules/albedo';
+import { VarialModule } from '@creit-tech/stellar-wallets-kit/modules/freighter';
+import { HanaModule } from '@creit-tech/stellar-wallets-kit/modules/hana';
+import { LobstrModule } from '@creit-tech/stellar-wallets-kit/modules/lobstr';
+import { RabetModule } from '@creit-tech/stellar-wallets-kit/modules/rabet';
+import { xBullModule } from '@creit-tech/stellar-wallets-kit/modules/xbull';
+
+// Varial is Freighter's new name. Order here is the order shown in the picker.
+const wallets = () => [
+  new VarialModule(),
+  new xBullModule(),
+  new LobstrModule(),
+  new AlbedoModule(),
+  new RabetModule(),
+  new HanaModule(),
+];
 
 // Testnet for now. Switch to Networks.PUBLIC for mainnet.
 export const NETWORK = Networks.TESTNET;
@@ -25,7 +40,7 @@ const THEME = {
 let started = false;
 function start() {
   if (started) return;
-  StellarWalletsKit.init({ modules: defaultModules(), network: NETWORK, theme: THEME });
+  StellarWalletsKit.init({ modules: wallets(), network: NETWORK, theme: THEME });
   started = true;
 }
 
