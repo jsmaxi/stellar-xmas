@@ -72,6 +72,8 @@ Feel free to contribute by opening a PR or raising an issue.
 
 Independent, not affiliated with the Stellar Development Foundation.
 
+This project is experimental. The contracts and the web app have not been audited. Use at your own risk.
+
 ## License
 
 MIT licensed. See [LICENSE](LICENSE).

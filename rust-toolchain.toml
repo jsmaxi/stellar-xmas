@@ -1,0 +1,9 @@
+# Rust version used for the contracts.
+# soroban-sdk 30 needs Rust 1.91 or newer and the wasm32v1-none target.
+#
+# This sits at the repo root, beside the workspace Cargo.toml, so rustup applies it to every Rust command run
+# anywhere in the project. It has no effect on the web app in prototype/.
+[toolchain]
+channel = "1.93.0"
+targets = ["wasm32v1-none"]
+components = ["rustfmt", "clippy", "rust-src"]

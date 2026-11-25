@@ -4,6 +4,17 @@ members = [
   "contracts/*",
 ]
 
+# Shared by every contract crate. Each crate opts in with `<field>.workspace = true`.
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.91"
+authors = ["JS Maxi"]
+license = "MIT"
+repository = "https://github.com/jsmaxi/stellar-xmas"
+homepage = "https://github.com/jsmaxi/stellar-xmas#readme"
+publish = false
+
 [workspace.dependencies]
 soroban-sdk = "30.0.0"
 

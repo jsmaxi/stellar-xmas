@@ -1,3 +1,18 @@
+//! Arbor Stellaris: a community Christmas tree on Stellar, where every star is a greeting.
+//!
+//! ```text
+//!                 +
+//!                 .
+//!                * .
+//!               . * .
+//!              * . + *
+//!             . * . * .
+//!            * + . * . *
+//!           . * . * + . *
+//!          * . * . * . * .
+//!         '---------------'
+//! ```
+
 #![no_std]
 use soroban_sdk::{Env, String, Vec, contract, contractimpl, vec};
 
