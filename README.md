@@ -62,6 +62,16 @@ stellar contract build
 Build with `stellar contract build`, not `cargo build`. The compiled contract lands in
 `target/wasm32v1-none/release/arbor.wasm`.
 
+### The tree contract
+
+`contracts/arbor` is the tree. `chart` hangs a star: one per wallet, one per branch, 1,000 branches, a greeting
+of 3 to 140 bytes on one line, until the end of 6 January 2027 (UTC). What you sign is what hangs. 
+
+`star`, `stars`, `star_of`, `count`, `is_open` and `rules` read the tree. `water` tops up the storage rent so the
+stars don't expire, and anyone may call it.
+
+There is no admin, no owner and no upgrade. Nobody can remove or edit a greeting, the deployer included.
+
 <p align="center">. * . + . * . + . * . + . * .</p>
 
 ## Dependency checks
@@ -75,6 +85,15 @@ node tools/audit-shipped.mjs
 
 It fails only for advisories in packages the site ships or builds with. The wallet kit also depends on libraries
 for wallets this site doesn't enable; advisories in those are listed for information.
+
+The contracts' check works the same way and needs [cargo-audit](https://crates.io/crates/cargo-audit):
+
+```
+node tools/audit-shipped-crates.mjs
+```
+
+It fails only for advisories in crates the contract build uses. The Soroban test simulator that `cargo test`
+runs on is not part of the contract; advisories in its crates are listed for information.
 
 <p align="center">. * . + . * . + . * . + . * .</p>
 

@@ -47,10 +47,33 @@ stellar contract invoke \
   --id <alias> \
   --network testnet \
   --source-account <identity> \
-  -- hello --to world
+  -- chart --author <identity> --place 7 --glow 1 --greeting "Warm wishes"
 ```
 
-The sample `arbor` contract currently exposes the template function `hello(to: String) -> Vec<String>`. Replace that with your own functions; `stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
+`stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
+
+## The `arbor` contract
+
+The greeting tree. One star per wallet, one star per branch, 1,000 branches.
+
+- `chart(author, place, glow, greeting)` hangs a star and returns the new count. It refuses with a `Coal` error.
+- `star(place)`, `stars(from, how_many)`, `star_of(author)`, `count()`, `is_open()` and `rules()` read the tree.
+- `water(from, how_many)` extends the storage lifetime of the tree and its stars. Anyone may call it.
+
+Things to keep as they are unless the user asks otherwise:
+
+- No admin, no owner, no upgrade and no way to remove a greeting. This is deliberate.
+- The limits (3 to 140 bytes, 1,000 places, closing time) match `prototype/src/main.js`. Change both together.
+- The word lists in `lib.rs` are the cautious core of the ones in `prototype/src/moderation.js`. The contract
+  can never be changed once deployed and nobody can overrule it, so a word goes in only if it is innocent in
+  no language; the page holds those plus more (marked "page only"). Change the shared words in both files.
+  Before adding a word, check what it means elsewhere, and what it looks like once accents are removed and
+  doubled letters are squeezed. Both files list the words that were left out and why.
+- `chart` does not top up the rent of the contract itself, only of the new star. That bill can be large and
+  must not land on whoever charts next. Keeping the contract alive is done with `water`.
+- The word check is written the way it is because of measured cost on the network's meter, not taste. If you
+  change it, measure a full 140-byte greeting against the built WASM before and after.
+- The code is written in a playful voice (elves, coal, watering). Keep new code and comments in that voice.
 
 ## Further reading
 

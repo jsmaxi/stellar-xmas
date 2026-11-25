@@ -12,20 +12,724 @@
 //!          * . * . * . * .
 //!         '---------------'
 //! ```
+//!
+//! How the tree works, in one breath: you pick a free place, write a short greeting, choose how your star
+//! glows, and sign. The star hangs there for good. Nobody can take it down, tidy it up or swap the tree for a
+//! plastic one: there is no admin, no owner and no upgrade switch. Not even for the elf who deployed it.
 
 #![no_std]
-use soroban_sdk::{Env, String, Vec, contract, contractimpl, vec};
+use soroban_sdk::{
+    contract, contracterror, contractevent, contractimpl, contracttype, Address, Env, String, Vec,
+};
+
+// ---------------------------------------------------------------------------------------------------------
+//  House rules. The web page checks the same things, but these are the ones that actually count.
+// ---------------------------------------------------------------------------------------------------------
+
+/// Places on the tree, numbered from the crown (0) down to the lowest bough (999). One star each.
+const BRANCHES: u32 = 1_000;
+/// A greeting needs at least this many bytes. "Yo" is not a greeting, it is a hiccup.
+const SHORTEST: u32 = 3;
+/// ...and at most this many. It is a star, not a newsletter.
+const LONGEST: u32 = 140;
+/// Starlight comes in three flavours: 0 amber, 1 ivory, 2 frost.
+const GLOWS: u32 = 3;
+/// The instant 6 January 2027 ends, in UTC. After that the elves go home and the tree is a keepsake.
+const LAST_CALL: u64 = 1_799_280_000;
+/// The most stars `stars` will hand over, or `water` will water, in one go. Any more and the sack rips.
+const ARMFUL: u32 = 25;
+/// About one day of ledgers, at one every five seconds.
+const A_DAY_OF_LEDGERS: u32 = 17_280;
+/// A hundred days of them: how long a new star is sure to hang before anybody needs to water it.
+const A_SEASON_OF_LEDGERS: u32 = 100 * A_DAY_OF_LEDGERS;
+
+// ---------------------------------------------------------------------------------------------------------
+//  The things we keep, announce and complain about.
+// ---------------------------------------------------------------------------------------------------------
+
+/// One greeting, hung on the tree.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Star {
+    /// Which branch it hangs on.
+    pub place: u32,
+    /// Who hung it.
+    pub author: Address,
+    /// What it says.
+    pub greeting: String,
+    /// How it glows: 0 amber, 1 ivory, 2 frost.
+    pub glow: u32,
+    /// When it went up, in seconds since 1970, as the ledger saw it.
+    pub charted_at: u64,
+}
+
+/// The house rules, for any page or person who likes to read the sign before knocking.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Rules {
+    pub branches: u32,
+    pub shortest: u32,
+    pub longest: u32,
+    pub glows: u32,
+    pub last_call: u64,
+}
+
+/// Where things are kept.
+#[contracttype]
+#[derive(Clone)]
+pub enum Shelf {
+    /// The star on a given branch.
+    Star(u32),
+    /// The branch a given wallet's star hangs on. This is what makes "one star each" stick.
+    StarOf(Address),
+    /// How many stars are up.
+    HowMany,
+}
+
+/// Announced every time a star goes up, so anyone listening to the chain can hear the tree grow.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Twinkle {
+    #[topic]
+    pub author: Address,
+    pub place: u32,
+    pub glow: u32,
+}
+
+/// What you get instead of a star when something is off. Everybody knows what coal in the stocking means.
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Coal {
+    /// The tree has branches 0 to 999. That one is in the neighbour's garden.
+    NoSuchBranch = 1,
+    /// Somebody's star already hangs there. Pick another branch.
+    BranchTaken = 2,
+    /// This wallet has a star already. One each, so there is tree left for everyone.
+    OneStarEach = 3,
+    /// Fewer than 3 bytes. Speak up!
+    TooQuiet = 4,
+    /// More than 140 bytes. Save some for the Christmas card.
+    TooChatty = 5,
+    /// Starlight comes in 0, 1 or 2. Nobody stocks that colour.
+    UnknownGlow = 6,
+    /// Not one tidy line of real text: broken bytes, control characters, direction tricks or stray spaces.
+    Scribble = 7,
+    /// A word from the naughty list. Santa reads everything, and so does this contract.
+    Naughty = 8,
+    /// Links and email addresses. This is a tree, not a noticeboard.
+    NoAdverts = 9,
+    /// That looks like a Stellar secret key. Never, ever hang one of those in public.
+    KeepYourSecrets = 10,
+    /// All 1,000 branches are taken. What a tree.
+    TreeIsFull = 11,
+    /// It is after 6 January. The tree stays, but no new stars go up.
+    SeasonIsOver = 12,
+}
+
+// ---------------------------------------------------------------------------------------------------------
+//  The tree itself.
+// ---------------------------------------------------------------------------------------------------------
 
 #[contract]
-pub struct Contract;
-
-// This is a sample contract.
+pub struct ArborStellaris;
 
 #[contractimpl]
-impl Contract {
-    pub fn hello(env: Env, to: String) -> Vec<String> {
-        vec![&env, String::from_str(&env, "Hello"), to]
+impl ArborStellaris {
+    /// Hang a star on the tree.
+    ///
+    /// `author` signs for it, `place` is the branch (0 to 999), `glow` the starlight (0 amber, 1 ivory,
+    /// 2 frost) and `greeting` one tidy line of 3 to 140 bytes.
+    ///
+    /// Returns how many stars are on the tree now, yours included. So the very first elf gets a 1.
+    pub fn chart(
+        env: Env,
+        author: Address,
+        place: u32,
+        glow: u32,
+        greeting: String,
+    ) -> Result<u32, Coal> {
+        // No hanging stars in somebody else's name.
+        author.require_auth();
+
+        if env.ledger().timestamp() >= LAST_CALL {
+            return Err(Coal::SeasonIsOver);
+        }
+        if place >= BRANCHES {
+            return Err(Coal::NoSuchBranch);
+        }
+        if glow >= GLOWS {
+            return Err(Coal::UnknownGlow);
+        }
+        proofread(&greeting)?;
+
+        let shelf = env.storage().persistent();
+        let already_up: u32 = env.storage().instance().get(&Shelf::HowMany).unwrap_or(0);
+        if already_up >= BRANCHES {
+            return Err(Coal::TreeIsFull);
+        }
+        if shelf.has(&Shelf::StarOf(author.clone())) {
+            return Err(Coal::OneStarEach);
+        }
+        if shelf.has(&Shelf::Star(place)) {
+            return Err(Coal::BranchTaken);
+        }
+
+        // Up it goes.
+        let star = Star {
+            place,
+            author: author.clone(),
+            greeting,
+            glow,
+            charted_at: env.ledger().timestamp(),
+        };
+        shelf.set(&Shelf::Star(place), &star);
+        shelf.set(&Shelf::StarOf(author.clone()), &place);
+        env.storage()
+            .instance()
+            .set(&Shelf::HowMany, &(already_up + 1));
+
+        // Make sure the star is paid up for a season. On the main network a new star already is, so this
+        // adds nothing to the bill; on the test network, where things dry out within a week, it saves a
+        // lot of watering. The tree itself is not topped up here: that bill can be a big one, and it would
+        // land on whoever happened to come by next. Keeping the tree alive is what `water` is for.
+        let a_season = A_SEASON_OF_LEDGERS.min(env.storage().max_ttl());
+        shelf.extend_ttl(&Shelf::Star(place), a_season, a_season);
+        shelf.extend_ttl(&Shelf::StarOf(author.clone()), a_season, a_season);
+
+        Twinkle {
+            author,
+            place,
+            glow,
+        }
+        .publish(&env);
+
+        Ok(already_up + 1)
     }
+
+    /// The star on one branch, or nothing if the branch is bare.
+    pub fn star(env: Env, place: u32) -> Option<Star> {
+        env.storage().persistent().get(&Shelf::Star(place))
+    }
+
+    /// The stars on a run of branches, starting at `from` and looking at up to `how_many` of them
+    /// (never more than 25 at a time). Bare branches are skipped, so the list can come back short or empty.
+    /// To read the whole tree, ask for 0, then 25, then 50, and so on.
+    pub fn stars(env: Env, from: u32, how_many: u32) -> Vec<Star> {
+        let shelf = env.storage().persistent();
+        let mut found = Vec::new(&env);
+        for place in from..the_end_of(from, how_many) {
+            if let Some(star) = shelf.get::<_, Star>(&Shelf::Star(place)) {
+                found.push_back(star);
+            }
+        }
+        found
+    }
+
+    /// The branch a wallet's star hangs on, or nothing if it has not hung one.
+    pub fn star_of(env: Env, author: Address) -> Option<u32> {
+        env.storage().persistent().get(&Shelf::StarOf(author))
+    }
+
+    /// How many stars are on the tree.
+    pub fn count(env: Env) -> u32 {
+        env.storage().instance().get(&Shelf::HowMany).unwrap_or(0)
+    }
+
+    /// Whether new stars can still go up: before the end of 6 January, and with a branch to spare.
+    pub fn is_open(env: Env) -> bool {
+        env.ledger().timestamp() < LAST_CALL && Self::count(env) < BRANCHES
+    }
+
+    /// The house rules.
+    pub fn rules(_env: Env) -> Rules {
+        Rules {
+            branches: BRANCHES,
+            shortest: SHORTEST,
+            longest: LONGEST,
+            glows: GLOWS,
+            last_call: LAST_CALL,
+        }
+    }
+
+    /// Water the tree.
+    ///
+    /// Anything stored on Stellar dries out after a while unless its rent is topped up. Anyone may water,
+    /// as often as they like, no signature needed: it tops up the tree itself and the stars on a run of
+    /// branches (up to 25 at a time, like `stars`), each for as long as the network allows. Whoever calls
+    /// it pays, which is very much in the spirit of the season. The tree's own share is the big one, and it
+    /// is due about once a day, so the first to water on any day is the most generous.
+    ///
+    /// Nothing is ever lost for lack of water. A dried-out star is put away, not thrown away, and can be
+    /// brought back. Returns how many stars got a drink.
+    pub fn water(env: Env, from: u32, how_many: u32) -> u32 {
+        keep_the_lights_on(&env);
+        let shelf = env.storage().persistent();
+        let as_long_as_allowed = env.storage().max_ttl();
+        let mut watered = 0;
+        for place in from..the_end_of(from, how_many) {
+            if let Some(star) = shelf.get::<_, Star>(&Shelf::Star(place)) {
+                shelf.extend_ttl(&Shelf::Star(place), as_long_as_allowed, as_long_as_allowed);
+                shelf.extend_ttl(
+                    &Shelf::StarOf(star.author),
+                    as_long_as_allowed,
+                    as_long_as_allowed,
+                );
+                watered += 1;
+            }
+        }
+        watered
+    }
+}
+
+/// Where a run of branches stops: no more than an armful, and never past the bottom of the tree.
+fn the_end_of(from: u32, how_many: u32) -> u32 {
+    from.saturating_add(how_many.min(ARMFUL)).min(BRANCHES)
+}
+
+/// Tops up the rent on the contract itself, whenever it has less than the maximum minus a day left.
+fn keep_the_lights_on(env: &Env) {
+    let as_long_as_allowed = env.storage().max_ttl();
+    env.storage().instance().extend_ttl(
+        as_long_as_allowed.saturating_sub(A_DAY_OF_LEDGERS),
+        as_long_as_allowed,
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+//  The proofreading elf.
+//
+//  Reads every greeting before it goes up. It is strict about tidiness and has a list of words it will not
+//  hang on a Christmas tree. It is an elf, not a mind reader: it catches the obvious, in a handful of
+//  languages, and a determined grinch can still out-spell it. The web page runs a fussier check first; this
+//  one is here for people who skip the page and talk to the contract directly.
+//
+//  It only ever says no. It never edits a greeting, because nobody should sign one thing and get another.
+// ---------------------------------------------------------------------------------------------------------
+
+/// Whole words the elf refuses. Lower-case, hats off (é is e), and й and ё written as и and е, because that
+/// is how the elf reads them.
+///
+/// This list can never be changed once the tree is planted, and nobody can overrule the elf. So it is kept
+/// to words that are rude in their own language and innocent in no other. Left out on purpose, among others:
+/// "ass" (the donkey in the stable), "slut" and "sluts" (Swedish: the end, at last), "skank" (Swedish
+/// "skänk", a gift), "pute" (Norwegian for pillow), "fick" (Swedish for "got"), "suka" (Indonesian for
+/// "like"), "kkk" (how Brazil laughs), "porn" (a Thai name), "amk" (a Finnish college), "kys" (Danish for
+/// kiss), and "cock", "dick", "gook", "kike", "dyke" and "randi", which are birds or people's names.
+#[rustfmt::skip]
+const NAUGHTY: &[&str] = &[
+    // English
+    "fuck", "fucks", "fucked", "fucker", "fuckers", "fuckin", "fucking", "fck", "fuk", "fuq", "phuck",
+    "wtf", "stfu", "gtfo", "shit", "shits", "shitty", "sht", "bullshit", "horseshit", "dipshit", "batshit",
+    "apeshit", "bitch", "bitches", "biatch", "cunt", "cunts", "twat", "twats", "asshole", "assholes",
+    "arsehole", "arseholes", "asshat", "asswipe", "arsewipe", "bastard", "bastards", "wanker", "wankers",
+    "wank", "wanking", "tosser", "tossers", "bollocks", "bellend", "douchebag", "jerkoff", "whore",
+    "whores", "slutty", "dickhead", "dickheads", "cocksucker", "cocksuckers", "jackass", "dumbass",
+    "retarded", "pussy", "pussies", "dildo", "jizz", "blowjob", "blowjobs", "handjob", "cumshot", "porno",
+    "rapist", "rapists", "pedophile", "pedophiles", "paedophile", "paedophiles",
+    // Slurs and hate
+    "nigger", "niggers", "nigga", "niggas", "sandnigger", "faggot", "faggots", "tranny", "trannies",
+    "shemale", "poofter", "kikes", "chink", "chinks", "gooks", "spic", "spics", "wetback", "wetbacks",
+    "beaner", "beaners", "raghead", "ragheads", "towelhead", "wog", "wogs", "golliwog", "darkie",
+    "darkies", "jigaboo", "gyppo", "pikey", "pikeys", "libtard", "spaz", "mongoloid", "nazi", "nazis",
+    "hitler",
+    // Spanish, Portuguese
+    "mierda", "puta", "putas", "joder", "gilipollas", "cabron", "pendejo", "pendejos", "hijueputa",
+    "hijoputa", "hijodeputa", "maricon", "maricones", "chingada", "chingado", "chingar", "culero",
+    "malparido", "malparida", "conchetumare", "caralho", "foda", "fodase", "fodido", "buceta", "merda",
+    "filhodaputa", "viado", "cuzao", "arrombado", "punheta", "xoxota", "vadia", "piroca",
+    // French
+    "merde", "putain", "salope", "salaud", "salopard", "connard", "connasse", "encule", "enculer",
+    "couilles", "niquer", "gouine", "bougnoule", "youpin",
+    // German
+    "scheisse", "scheiss", "arschloch", "fotze", "votze", "hurensohn", "hure", "nutte", "schlampe",
+    "wichser", "wixer", "ficken", "ficker", "gefickt", "schwuchtel", "missgeburt", "spast", "kanake",
+    // Italian
+    "cazzo", "vaffanculo", "fanculo", "stronzo", "stronza", "puttana", "zoccola", "mignotta", "minchia",
+    "coglione", "coglioni", "frocio", "ricchione", "bastardo", "porcodio",
+    // Polish
+    "kurwa", "kurwy", "chuj", "jebac", "jebany", "jebana", "pizda", "dziwka", "cwel",
+    // Dutch, Turkish
+    "klootzak", "godverdomme", "godver", "hoer", "neuken", "kankerlijer", "kutwijf", "siktir", "orospu",
+    "sikerim", "sikeyim", "sikik", "yarrak", "yarak", "gavat", "pezevenk", "ibne", "kahpe", "aminakoyim",
+    // Russian, and Russian in borrowed letters
+    "сука", "суки", "сучка", "хуи", "хуя", "пизда", "блять", "блядь", "бля", "ебать", "ебаныи",
+    "уебок", "уебки", "уебище", "долбоеб", "дохуя", "нихуя", "нахуя", "гандон", "гондон", "залупа",
+    "чмо", "педик", "педики", "хач", "жид", "жиды", "хохол", "хохлы",
+    "blyat", "blyad", "cyka", "pizdec", "pidor", "pidoras", "mudak", "nahuy",
+];
+
+/// A word is refused if it starts with one of these. (Only a start, never a middle, for the Russian ones:
+/// "хлеба" is bread, "неба" is sky and "застрахуй" is good advice about insurance.)
+#[rustfmt::skip]
+const NAUGHTY_STARTS: &[&str] = &[
+    "shit", "bitch", "cunt", "chuj", "orospu",
+    "бляд", "блят", "ебан", "ебал", "ебат", "ебл", "заеб", "выеб", "наеб", "охуе", "хуе", "хуи",
+    "нахуи", "похуи", "мудак", "мудил", "пидор", "пидар", "шлюх", "говн",
+];
+/// ...or ends with one of these (nothing ending in "shit": Rakshit and Dikshit are perfectly nice names)...
+const NAUGHTY_ENDS: &[&str] = &["bitch", "fucker", "fuckers", "fcker", "fckers"];
+/// ...or has one of these anywhere inside.
+const NAUGHTY_MIDDLES: &[&str] = &["fuck", "kurw", "jeban", "pierdol", "pierdal", "пизд"];
+/// Mushrooms are allowed on the tree.
+const ACTUALLY_FINE: &[&str] = &["shiitake", "shitake"];
+/// Two words that are refused when they turn up side by side.
+#[rustfmt::skip]
+const NAUGHTY_PAIRS: &[(&str, &str)] = &[
+    ("kill", "yourself"), ("kill", "urself"), ("hang", "yourself"), ("heil", "hitler"), ("sieg", "heil"),
+    ("white", "power"), ("suck", "my"), ("piss", "off"), ("blow", "job"), ("fick", "dich"),
+    ("nique", "ta"), ("porco", "dio"), ("dio", "cane"),
+];
+/// Endings that make "something.ending" look like a web address.
+#[rustfmt::skip]
+const SHOP_SIGNS: &[&[u8]] = &[
+    b"com", b"net", b"org", b"io", b"xyz", b"gg", b"ly", b"cc", b"ru", b"cn", b"uk", b"app", b"dev",
+    b"info", b"finance", b"exchange", b"top", b"shop", b"online", b"site", b"store", b"click", b"icu",
+    b"cyou", b"sbs", b"cfd", b"vip", b"bond", b"buzz",
+];
+/// Dead giveaways of a link.
+const LINK_BAIT: &[&[u8]] = &[b"http://", b"https://", b"www.", b"t.me/"];
+
+/// Reads a greeting and either waves it through or hands back the right lump of coal.
+fn proofread(greeting: &String) -> Result<(), Coal> {
+    let length = greeting.len();
+    if length < SHORTEST {
+        return Err(Coal::TooQuiet);
+    }
+    if length > LONGEST {
+        return Err(Coal::TooChatty);
+    }
+
+    // Copy the greeting out of the ledger's keeping so the elf can hold it up to the light.
+    let mut paper = [0u8; LONGEST as usize];
+    let ink = &mut paper[..length as usize];
+    greeting.copy_into_slice(ink);
+
+    // Real writing only: bytes that do not spell text are a scribble.
+    let text = core::str::from_utf8(ink).map_err(|_| Coal::Scribble)?;
+
+    // One tidy line. No control characters (that includes line breaks), nothing that flips the direction
+    // of the text to disguise it, no space at either end and no two spaces in a row.
+    let mut before = ' ';
+    for letter in text.chars() {
+        let sneaky = matches!(letter, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+        if letter.is_control() || sneaky || (letter == ' ' && before == ' ') {
+            return Err(Coal::Scribble);
+        }
+        before = letter;
+    }
+    if before == ' ' {
+        return Err(Coal::Scribble);
+    }
+
+    if has_a_secret_key(ink) {
+        return Err(Coal::KeepYourSecrets);
+    }
+
+    let mut small = [0u8; LONGEST as usize];
+    let small = &mut small[..ink.len()];
+    for (to, from) in small.iter_mut().zip(ink.iter()) {
+        *to = from.to_ascii_lowercase();
+    }
+    if smells_like_an_advert(small) {
+        return Err(Coal::NoAdverts);
+    }
+
+    if has_naughty_words(text) {
+        return Err(Coal::Naughty);
+    }
+    Ok(())
+}
+
+/// A Stellar secret key is exactly 56 characters from A-Z and 2-7, starting with S, standing on its own.
+fn has_a_secret_key(ink: &[u8]) -> bool {
+    let mut run = 0;
+    let mut starts_with_s = false;
+    for &byte in ink {
+        if byte.is_ascii_uppercase() || (b'2'..=b'7').contains(&byte) {
+            if run == 0 {
+                starts_with_s = byte == b'S';
+            }
+            run += 1;
+        } else {
+            if run == 56 && starts_with_s {
+                return true;
+            }
+            run = 0;
+        }
+    }
+    run == 56 && starts_with_s
+}
+
+/// Links, things shaped like web addresses, and email addresses. `small` is the greeting in lower case.
+fn smells_like_an_advert(small: &[u8]) -> bool {
+    for bait in LINK_BAIT {
+        if small.windows(bait.len()).any(|window| window == *bait) {
+            return true;
+        }
+    }
+    let wordy = |byte: &u8| byte.is_ascii_alphanumeric() || *byte == b'_';
+    for (at, &byte) in small.iter().enumerate() {
+        let (left, right) = (&small[..at], &small[at + 1..]);
+        // "something.com": two or more address characters, a dot, then a known ending that stops there.
+        if byte == b'.' {
+            let name = left
+                .iter()
+                .rev()
+                .take_while(|b| b.is_ascii_alphanumeric() || **b == b'-')
+                .count();
+            let ends_like_a_shop = SHOP_SIGNS
+                .iter()
+                .any(|sign| right.starts_with(sign) && !right.get(sign.len()).is_some_and(wordy));
+            if name >= 2 && ends_like_a_shop {
+                return true;
+            }
+        }
+        // "someone@somewhere.xx": something before the @, then a dot with at least two characters after it.
+        if byte == b'@' && left.last().is_some_and(|b| *b != b' ' && *b != b'@') {
+            let rest = right
+                .iter()
+                .position(|b| *b == b' ' || *b == b'@')
+                .map_or(right, |stop| &right[..stop]);
+            let dotted = rest
+                .iter()
+                .enumerate()
+                .any(|(i, b)| *b == b'.' && i >= 1 && rest.len() - i > 2);
+            if dotted {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// How the elf reads one letter: lower case, hats off, and digits the way cheeky spellers mean them
+/// ("sh1t" fools nobody). Anything else comes back as it was.
+fn read_plainly(letter: char) -> char {
+    let lower = match letter {
+        'A'..='Z' | 'À'..='Ö' | 'Ø'..='Þ' | 'А'..='Я' => {
+            char::from_u32(letter as u32 + 32).unwrap_or(letter)
+        }
+        'Ё' => 'ё',
+        _ => letter,
+    };
+    match lower {
+        '0' => 'o',
+        '1' => 'i',
+        '3' => 'e',
+        '4' | '@' => 'a',
+        '5' | '$' => 's',
+        '7' => 't',
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+        'ç' => 'c',
+        'è' | 'é' | 'ê' | 'ë' => 'e',
+        'ì' | 'í' | 'î' | 'ï' => 'i',
+        'ñ' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => 'o',
+        'ù' | 'ú' | 'û' | 'ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        'й' => 'и',
+        'ё' => 'е',
+        _ => lower,
+    }
+}
+
+/// Part of a word, as far as the elf is concerned: a to z, or any letter from beyond plain ASCII.
+fn is_wordy(letter: char) -> bool {
+    letter.is_ascii_lowercase() || letter as u32 >= 0x80
+}
+
+/// Goes through the greeting word by word, looking for anything on the naughty list.
+fn has_naughty_words(text: &str) -> bool {
+    // Rewrite it plainly: words in lower case with one space between them. The plain copy never needs more
+    // room than the greeting did, because every letter is read as something the same size or smaller.
+    let mut plain = [0u8; LONGEST as usize];
+    let mut written = 0;
+    let mut letters = text.chars();
+    while let Some(letter) = letters.next() {
+        let next_is_a_letter = letters
+            .clone()
+            .next()
+            .is_some_and(|next| is_wordy(read_plainly(next)));
+        let mid_word = written > 0 && plain[written - 1] != b' ' && next_is_a_letter;
+        // Dots, dashes and stars wedged inside a word are a disguise ("f.u.c.k"), so they are ignored.
+        if mid_word && matches!(letter, '.' | '-' | '_' | '*') {
+            continue;
+        }
+        // So is an exclamation mark standing in for an i ("sh!t").
+        let read = if mid_word && letter == '!' {
+            'i'
+        } else {
+            read_plainly(letter)
+        };
+        if read == 'ß' {
+            plain[written] = b's';
+            plain[written + 1] = b's';
+            written += 2;
+        } else if is_wordy(read) {
+            written += read.encode_utf8(&mut plain[written..]).len();
+        } else if written > 0 && plain[written - 1] != b' ' {
+            plain[written] = b' ';
+            written += 1;
+        }
+    }
+
+    // One sheet of scrap paper for the whole job. Fetching a clean sheet is the slowest thing the elf
+    // does, so it gets exactly one.
+    let mut paper = [0u8; LONGEST as usize];
+    let mut previous: &[u8] = &[];
+    for word in plain[..written].split(|byte| *byte == b' ') {
+        if word.is_empty() {
+            continue;
+        }
+        if is_naughty(word, &mut paper) {
+            return true;
+        }
+        for &(first, second) in NAUGHTY_PAIRS {
+            if previous == first.as_bytes() && word == second.as_bytes() {
+                return true;
+            }
+        }
+        previous = word;
+    }
+    false
+}
+
+/// Whether one plainly-written word is on the list, in any of the ways a word can be.
+fn is_naughty(word: &[u8], paper: &mut [u8; LONGEST as usize]) -> bool {
+    // Fuuuuck is still that word, so squeeze out stretched letters before comparing.
+    let squeezed = squeeze(word, paper);
+    let Some(first) = squeezed.first() else {
+        return false;
+    };
+
+    if ACTUALLY_FINE
+        .iter()
+        .any(|fine| word == fine.as_bytes() || squeezed == fine.as_bytes())
+    {
+        return false;
+    }
+
+    // First, the quick way: is the word on the list exactly as written? One look at the first letter and
+    // the length settles nearly every entry without reading it.
+    for bad in NAUGHTY {
+        let bad = bad.as_bytes();
+        if bad.first() == Some(first) && bad.len() == word.len() && same(word, bad) {
+            return true;
+        }
+    }
+    // Then the slow way, for a listed word with letters held down. A word with no doubled letters in it
+    // cannot be a stretched anything, so most words never get this far.
+    if squeezed.len() < word.len() && is_a_stretched_word(word, squeezed) {
+        return true;
+    }
+    for bad in NAUGHTY_STARTS {
+        let bad = bad.as_bytes();
+        if bad.first() == Some(first) && squeezed.starts_with(bad) {
+            return true;
+        }
+    }
+    for bad in NAUGHTY_ENDS {
+        let bad = bad.as_bytes();
+        if bad.last() == squeezed.last() && squeezed.ends_with(bad) {
+            return true;
+        }
+    }
+    for bad in NAUGHTY_MIDDLES {
+        let bad = bad.as_bytes();
+        let found = squeezed
+            .windows(bad.len())
+            .any(|window| window.first() == bad.first() && window == bad);
+        if found {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether two words of the same length are the same, letter for letter. Spelled out by hand rather than
+/// written as `==`, because on the network's meter this is the cheaper of the two inside a long loop.
+#[inline(always)]
+fn same(one: &[u8], other: &[u8]) -> bool {
+    one.iter().zip(other).all(|(a, b)| a == b)
+}
+
+/// Whether `word` is anything on the list with some of its letters held down. Kept apart from the quick
+/// check on purpose: measured on the real network's meter, having the two in one loop made every entry on
+/// the list cost as much as the slow one.
+#[inline(never)]
+fn is_a_stretched_word(word: &[u8], squeezed: &[u8]) -> bool {
+    NAUGHTY.iter().any(|bad| {
+        let bad = bad.as_bytes();
+        bad.first() == squeezed.first() && is_stretched(word, squeezed, bad)
+    })
+}
+
+/// Whether `word` is `bad` with some letters held down ("fuuuck"), and not a shorter word that only
+/// squeezes to the same thing ("as" is not "ass", and a "cazo" is a perfectly good saucepan).
+/// `squeezed` is `word` with its stretched letters already squeezed out.
+fn is_stretched(word: &[u8], squeezed: &[u8], bad: &[u8]) -> bool {
+    // Squeezing never changes the last letter or makes a word longer, which rules most candidates out.
+    if bad.last() != squeezed.last() || bad.len() < squeezed.len() {
+        return false;
+    }
+    // Squeeze `bad` in the elf's head, one letter at a time, ticking the letters off against `squeezed`.
+    let (mut still_to_read, mut still_to_match) = (bad, squeezed);
+    let mut last: &[u8] = &[];
+    while !still_to_read.is_empty() {
+        let (letter, rest) = first_letter(still_to_read);
+        if letter != last {
+            match still_to_match.strip_prefix(letter) {
+                Some(left) => still_to_match = left,
+                None => return false,
+            }
+        }
+        last = letter;
+        still_to_read = rest;
+    }
+    still_to_match.is_empty() && count_letters(word) >= count_letters(bad)
+}
+
+/// Copies `word` onto `paper` with every run of the same letter cut down to one, and hands back the copy.
+fn squeeze<'a>(word: &[u8], paper: &'a mut [u8; LONGEST as usize]) -> &'a [u8] {
+    let mut kept = 0;
+    let mut last: &[u8] = &[];
+    let mut still_to_read = word;
+    while !still_to_read.is_empty() {
+        let (letter, rest) = first_letter(still_to_read);
+        if letter != last {
+            paper[kept..kept + letter.len()].copy_from_slice(letter);
+            kept += letter.len();
+        }
+        last = letter;
+        still_to_read = rest;
+    }
+    &paper[..kept]
+}
+
+/// Splits the first letter off a word. One letter can be several bytes: the first, then any that are
+/// marked as "more of the same letter".
+#[inline(always)]
+fn first_letter(word: &[u8]) -> (&[u8], &[u8]) {
+    let mut end = word.len().min(1);
+    while end < word.len() && is_more_of_a_letter(word[end]) {
+        end += 1;
+    }
+    word.split_at(end)
+}
+
+/// How many letters, rather than bytes, a word has.
+#[inline(always)]
+fn count_letters(word: &[u8]) -> usize {
+    word.iter()
+        .filter(|byte| !is_more_of_a_letter(**byte))
+        .count()
+}
+
+/// In UTF-8, the second and later bytes of a letter all look like this.
+#[inline(always)]
+fn is_more_of_a_letter(byte: u8) -> bool {
+    byte & 0b1100_0000 == 0b1000_0000
 }
 
 mod test;
