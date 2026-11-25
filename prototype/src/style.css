@@ -64,6 +64,11 @@ button {
   outline-offset: 3px;
 }
 
+/* The hidden attribute must win over any display set by a class. */
+[hidden] {
+  display: none !important;
+}
+
 .sr {
   position: absolute;
   width: 1px;
@@ -384,6 +389,50 @@ h1 {
   margin: 12px 0 0;
 }
 
+/* Wallet control in the header: "Connect wallet", or the address and "Disconnect" */
+.wallet-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 4px;
+}
+
+.wallet-bar .link {
+  align-self: auto;
+  color: var(--gold);
+  border-bottom-color: rgba(227, 184, 102, .45);
+}
+
+.wallet-bar .link:hover {
+  color: var(--cream);
+}
+
+.wallet-bar .link:disabled {
+  color: var(--dim);
+  cursor: default;
+}
+
+.wallet-bar #top-disconnect {
+  color: var(--dim);
+  border-bottom-color: var(--line);
+}
+
+.wallet-bar .addr {
+  margin: 0;
+  font-size: 11px;
+  color: var(--cream);
+}
+
+.stats .err {
+  min-height: 0;
+  margin: 0;
+  max-width: 250px;
+}
+
+.stats .err:empty {
+  display: none;
+}
+
 /* Network switch above the title */
 .net {
   display: flex;
@@ -615,6 +664,11 @@ textarea::placeholder {
 
 textarea:focus {
   border-bottom-color: var(--gold);
+}
+
+textarea.flagged,
+textarea.flagged:focus {
+  border-bottom-color: var(--err);
 }
 
 textarea:focus-visible,
@@ -1185,5 +1239,21 @@ body.composing .latest {
 @media (min-height: 800px) {
   .picker-tree {
     width: 124px;
+  }
+}
+
+/* On a phone the header items sit in a wrapping row: counts first, then the wallet, then the view switch. */
+@media (max-width: 760px) {
+  .wallet-bar {
+    order: 2;
+    margin-bottom: 0;
+  }
+
+  .stats .err {
+    order: 2;
+  }
+
+  .stats .seg {
+    order: 3;
   }
 }

@@ -1,3 +1,4 @@
+import { check } from './moderation.js';
 import { pickWallet } from './picker.js';
 
 const N = 1000, LIMIT = 140, GA = Math.PI * (3 - Math.sqrt(5)), PHI = 0.24, TAU = Math.PI * 2;
@@ -63,7 +64,7 @@ function sampleTree({ seed, count }) {
     const e = { slot: order[k], msg: POOL[Math.floor(rnd() * POOL.length)], addr: fakeAddr(), tint: r < 0.3 ? 0 : r < 0.8 ? 1 : 2, mag: 0.75 + Math.pow(rnd(), 2.2) * 1.1 };
     stars.set(e.slot, e); arrivals.push(e);
   }
-  return { stars, arrivals, mine: null };
+  return { stars, arrivals };
 }
 const trees = {};
 const treeFor = net => trees[net] || (trees[net] = sampleTree(NETWORKS[net].sample));
@@ -71,7 +72,7 @@ const treeFor = net => trees[net] || (trees[net] = sampleTree(NETWORKS[net].samp
 let { stars, arrivals } = treeFor(network);
 
 const bg = $('#bg'), sky = $('#sky'), bctx = bg.getContext('2d'), ctx = sky.getContext('2d');
-const labelEl = $('#label'), sheet = $('#sheet'), cat = $('#cat');
+const labelEl = $('#label'), sheet = $('#sheet'), cat = $('#cat'), topEl = $('#top');
 let W = 0, H = 0, DPR = 1;
 const view = { cx: 0, top: 0, hc: 0, ready: false };
 const sx = new Float32Array(N), sy = new Float32Array(N), sz = new Float32Array(N);
@@ -114,7 +115,7 @@ function target() {
   const x0 = (!m && document.body.classList.contains('cataloguing')) ? cat.offsetWidth : 0;
   const x1 = (!m && composing) ? W - sheet.offsetWidth : W;
   const y1 = (m && composing) ? H - sheet.offsetHeight : H;
-  const mt = m ? (composing ? 62 : 250) : Math.max(124, H * 0.17);
+  const mt = m ? (composing ? 62 : topEl.offsetHeight + 46) : Math.max(124, H * 0.17);
   const mb = m ? (composing ? 26 : 156) : Math.max(140, H * 0.18);
   const availH = Math.max(120, y1 - mt - mb), availW = Math.max(160, x1 - x0 - 72);
   const k = Math.cos(PHI) + 0.42 * Math.sin(PHI);
@@ -341,17 +342,16 @@ function refresh() {
 function showNetwork() {
   document.querySelectorAll('.net-opt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.net === network)));
   $('#s-fee').textContent = NETWORKS[network].fee;
-  $('#open').textContent = mine !== null ? 'Find your star' : 'Chart your star';
+  showWallet();
 }
 
 // Switches to the other network's tree. Ignored while a star is being charted.
 function setNetwork(next) {
   if (!NETWORKS[next] || next === network || step === 'sending') return;
   closeSheet(); closeCat();
-  trees[network].mine = mine;
   network = next;
   const tree = treeFor(network);
-  stars = tree.stars; arrivals = tree.arrivals; mine = tree.mine;
+  stars = tree.stars; arrivals = tree.arrivals; mine = findMine();
   hover = null; selected = null; chosen = null; labelKey = '';
   try { localStorage.setItem(NETWORK_KEY, network); } catch (err) { }
   try { history.replaceState(null, '', pageUrl('')); } catch (err) { }
@@ -423,12 +423,53 @@ function loadWallet() {
   }
   return walletModule;
 }
-function setAddress(a) {
-  address = a || null;
+// Remembers only that a wallet was connected, so a returning visitor's connection can be restored on load.
+const WALLET_KEY = 'arbor-wallet';
+// The connected wallet's star on the tree being viewed, or null.
+function findMine() {
+  if (!address) return null;
+  for (const e of stars.values()) if (e.addr === address) return e.slot;
+  return null;
+}
+// Everything on the page that shows the wallet: the header control, the sign step and the main button.
+function showWallet() {
+  $('#connect').hidden = !!address;
+  $('#top-disconnect').hidden = !address;
+  const link = $('#my-addr');
+  link.hidden = !address;
+  if (address) { link.textContent = short(address); link.href = explorer(address); }
   $('#s-wallet').textContent = address ? short(address) : 'Connects when you sign';
   $('#disconnect').hidden = !address;
   $('#sign').textContent = address ? 'Sign and chart' : 'Connect and sign';
+  $('#open').textContent = mine !== null ? 'Find your star' : 'Chart your star';
 }
+function setAddress(a) {
+  const before = mine;
+  address = a || null;
+  mine = findMine();
+  try { if (address) localStorage.setItem(WALLET_KEY, '1'); else localStorage.removeItem(WALLET_KEY); } catch (err) { }
+  showWallet();
+  if (mine !== before) refresh();
+}
+// Connects a wallet unless one already is. Resolves with the address, or null if the visitor closed the picker.
+async function connectWallet(onPick) {
+  const w = await loadWallet().catch(() => { throw new Error('The wallet code couldn’t load. Check your connection and try again.'); });
+  let addr = await w.currentAddress();
+  if (!addr) {
+    const choice = await pickWallet(w.listWallets());
+    if (!choice) return null;
+    if (onPick) onPick(choice);
+    addr = await w.connectWith(choice.id);
+    if (!addr) throw new Error('No address came back from the wallet.');
+  }
+  setAddress(addr);
+  return addr;
+}
+async function disconnectWallet() {
+  try { const w = await loadWallet(); await w.disconnect(); } catch (err) { }
+  setAddress(null);
+}
+const walletError = err => (err && typeof err.message === 'string' && err.message) || 'The wallet didn’t connect. Try again.';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 function openSheet() {
   if (mine !== null) { select(mine, true); return; }
@@ -450,6 +491,8 @@ function validate() {
   const v = $('#msg').value.trim(), err = $('#err');
   if (!v) { err.textContent = 'Write a greeting first.'; return false; }
   if (bytes(v) > LIMIT) { err.textContent = 'That is ' + bytes(v) + ' bytes. Shorten it to ' + LIMIT + ' or fewer.'; return false; }
+  const issue = check(v);
+  if (issue) { err.textContent = issue.message; return false; }
   err.textContent = ''; return true;
 }
 
@@ -463,7 +506,10 @@ $('#search').addEventListener('input', buildCat);
 $('#msg').addEventListener('input', () => {
   const b = bytes($('#msg').value.trim()), el = $('#bytes');
   el.textContent = b + ' / ' + LIMIT + ' bytes'; el.classList.toggle('over', b > LIMIT);
-  $('#err').textContent = '';
+  // Flag unwelcome content as it is typed, not only when "continue" is pressed.
+  const issue = check($('#msg').value.trim());
+  $('#err').textContent = issue ? issue.message : '';
+  $('#msg').classList.toggle('flagged', !!issue);
 });
 $('#to-place').addEventListener('click', () => { if (validate()) setStep('place'); });
 $('#reroll').addEventListener('click', () => { chosen = suggest(); showPlace(); });
@@ -476,29 +522,16 @@ $('#sign').addEventListener('click', async () => {
   $('#status').textContent = 'Checking your wallet';
   $('#cancel-connect').hidden = false;
 
-  let addr = null, problem = '', dismissed = false;
+  let addr = null, problem = '';
   try {
-    const w = await loadWallet().catch(() => { throw new Error('The wallet code couldn’t load. Check your connection and try again.'); });
-    addr = await w.currentAddress();
-    if (!addr) {
-      // Nobody connected yet: show our picker, then ask the chosen wallet for its address.
-      const choice = await pickWallet(w.listWallets());
-      if (!choice) dismissed = true;
-      else {
-        if (thisAttempt === attempt) $('#status').textContent = 'Waiting for ' + choice.name;
-        addr = await w.connectWith(choice.id);
-        if (!addr) throw new Error('No address came back from the wallet.');
-      }
-    }
-  } catch (err) {
-    const detail = err && typeof err.message === 'string' ? err.message : '';
-    problem = detail || 'The wallet didn’t connect. Try again.';
-  }
-  if (addr) setAddress(addr);
+    addr = await connectWallet(choice => { if (thisAttempt === attempt) $('#status').textContent = 'Waiting for ' + choice.name; });
+  } catch (err) { problem = walletError(err); }
   if (thisAttempt !== attempt) return;
   $('#cancel-connect').hidden = true;
-  if (dismissed) { setStep('sign'); return; }
+  // One star per wallet: a wallet that already has one is shown where it is instead of charting another.
+  if (addr && mine !== null) problem = 'This wallet already has a star: ' + no(mine) + '. One star per wallet.';
   if (problem) { setStep('sign'); $('#sign-err').textContent = problem; return; }
+  if (!addr) { setStep('sign'); return; }
 
   // Prototype: the wallet connection above is real; the steps below only simulate the ledger.
   $('#status').textContent = 'Connected as ' + short(addr);
@@ -509,7 +542,7 @@ $('#sign').addEventListener('click', async () => {
   stars.set(e.slot, e); arrivals.push(e); mine = e.slot;
   refresh(); select(mine, false);
   $('#done-text').textContent = no(mine) + ', in ' + where(mine) + ', now carries your greeting.';
-  $('#open').textContent = 'Find your star';
+  showWallet();
   setStep('done');
 });
 $('#cancel-connect').addEventListener('click', () => {
@@ -517,9 +550,19 @@ $('#cancel-connect').addEventListener('click', () => {
   $('#cancel-connect').hidden = true;
   setStep('sign');
 });
-$('#disconnect').addEventListener('click', async () => {
-  try { const w = await loadWallet(); await w.disconnect(); } catch (err) { }
-  setAddress(null);
+$('#disconnect').addEventListener('click', disconnectWallet);
+$('#top-disconnect').addEventListener('click', disconnectWallet);
+// Connecting from the header, without charting anything: mainly to find a star you already have.
+$('#connect').addEventListener('click', async () => {
+  const button = $('#connect');
+  if (button.disabled) return;
+  button.disabled = true; button.textContent = 'Connecting';
+  $('#connect-err').textContent = '';
+  try {
+    const addr = await connectWallet();
+    if (addr && mine !== null && step === null) { closeCat(); select(mine, true); }
+  } catch (err) { $('#connect-err').textContent = walletError(err); }
+  button.disabled = false; button.textContent = 'Connect wallet';
 });
 $('#copy').addEventListener('click', async () => {
   const b = $('#copy');
@@ -534,6 +577,10 @@ window.addEventListener('resize', resize);
 document.querySelectorAll('.net-opt').forEach(b => b.addEventListener('click', () => setNetwork(b.dataset.net)));
 
 resize(); refresh(); showNetwork();
+// A returning visitor who connected before: fetch the wallet code quietly and restore the connection.
+try {
+  if (localStorage.getItem(WALLET_KEY)) setTimeout(() => { loadWallet().then(w => w.currentAddress()).then(setAddress).catch(() => { }); }, 0);
+} catch (err) { }
 $('#nights').textContent = nights();
 const m = /^#star-(\d+)$/.exec(location.hash);
 if (m && stars.has(Number(m[1]) - 1)) { selected = Number(m[1]) - 1; rot = Math.PI / 2 - selected * GA; }

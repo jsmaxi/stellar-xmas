@@ -83,6 +83,13 @@
       <p class="sub">A Christmas tree charted by its greetings</p>
     </div>
     <div class="stats">
+      <span class="wallet-bar">
+        <button class="link" id="connect">Connect wallet</button>
+        <a class="addr" id="my-addr" target="_blank" rel="noopener noreferrer"
+          title="View your account on Stellar Expert (opens in a new tab)" hidden></a>
+        <button class="link" id="top-disconnect" hidden>Disconnect</button>
+      </span>
+      <p class="err" id="connect-err" role="alert"></p>
       <span class="stat"><b id="n-charted">0</b> / 1,000 charted</span>
       <span class="stat" id="nights"></span>
       <span class="seg" role="group" aria-label="View">
