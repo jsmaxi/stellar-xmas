@@ -1,4 +1,5 @@
 import { check } from './moderation.js';
+import { createPlayer } from './music.js';
 import { pickWallet } from './picker.js';
 
 const N = 1000, LIMIT = 140, GA = Math.PI * (3 - Math.sqrt(5)), PHI = 0.24, TAU = Math.PI * 2;
@@ -72,7 +73,7 @@ const treeFor = net => trees[net] || (trees[net] = sampleTree(NETWORKS[net].samp
 let { stars, arrivals } = treeFor(network);
 
 const bg = $('#bg'), sky = $('#sky'), bctx = bg.getContext('2d'), ctx = sky.getContext('2d');
-const labelEl = $('#label'), sheet = $('#sheet'), cat = $('#cat'), topEl = $('#top');
+const labelEl = $('#label'), sheet = $('#sheet'), cat = $('#cat'), topEl = $('#top'), ctaEl = $('.cta');
 let W = 0, H = 0, DPR = 1;
 const view = { cx: 0, top: 0, hc: 0, ready: false };
 const sx = new Float32Array(N), sy = new Float32Array(N), sz = new Float32Array(N);
@@ -115,8 +116,9 @@ function target() {
   const x0 = (!m && document.body.classList.contains('cataloguing')) ? cat.offsetWidth : 0;
   const x1 = (!m && composing) ? W - sheet.offsetWidth : W;
   const y1 = (m && composing) ? H - sheet.offsetHeight : H;
-  const mt = m ? (composing ? 62 : topEl.offsetHeight + 46) : Math.max(124, H * 0.17);
-  const mb = m ? (composing ? 26 : 156) : Math.max(140, H * 0.18);
+  const mt = m ? (composing ? 62 : topEl.offsetHeight + 46) : Math.max(112, H * 0.15);
+  const clear = H - ctaEl.getBoundingClientRect().top + 18;
+  const mb = m ? (composing ? 26 : clear) : Math.max(clear, H * 0.17);
   const availH = Math.max(120, y1 - mt - mb), availW = Math.max(160, x1 - x0 - 72);
   const k = Math.cos(PHI) + 0.42 * Math.sin(PHI);
   const hc = Math.min(availH / k, availW / 0.95);
@@ -140,7 +142,8 @@ function draw(time) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   const { cx, top, hc } = view, R = hc * 0.42, cp = Math.cos(PHI), sp = Math.sin(PHI);
-  const scale = Math.max(0.62, Math.min(1.3, hc / 560));
+  // 1.12 enlarges every star, ring and dot together.
+  const scale = 1.12 * Math.max(0.62, Math.min(1.3, hc / 560));
   const placing = step === 'place';
 
   const apexY = top - hc * 0.06;
@@ -162,12 +165,12 @@ function draw(time) {
     }
   }
 
-  sparkle(cx, apexY, Math.max(11, hc * 0.034));
+  sparkle(cx, apexY, Math.max(12, hc * 0.038));
   if (christmas) { ctx.fillStyle = '#E3B866'; ctx.fill(); }
   else { ctx.strokeStyle = '#E3B866'; ctx.lineWidth = 1; ctx.stroke(); }
-  ctx.font = '500 10px "IBM Plex Mono", monospace'; ctx.textBaseline = 'middle';
+  ctx.font = '500 11px "IBM Plex Mono", monospace'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(168,160,140,0.9)';
-  const capX = cx + Math.max(11, hc * 0.034) + 12;
+  const capX = cx + Math.max(12, hc * 0.038) + 12;
   let cap = christmas ? 'S T E L L A   P R I M A' : 'L I G H T S   O N   2 5   D E C';
   if (capX + ctx.measureText(cap).width > W - 34) cap = christmas ? 'L I T' : '2 5   D E C';
   ctx.fillText(cap, capX, apexY);
@@ -208,7 +211,7 @@ function draw(time) {
   const drafting = (step === 'place' || step === 'sign' || step === 'sending') && chosen !== null;
   if (placing && hover !== null && hover !== chosen) {
     ctx.strokeStyle = 'rgba(241,232,212,0.6)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(sx[hover], sy[hover], 8, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx[hover], sy[hover], 9, 0, TAU); ctx.stroke();
   }
   const focus = drafting ? chosen : (hover !== null ? hover : selected);
   if (focus === null) { setLabel(null); return; }
@@ -218,14 +221,18 @@ function draw(time) {
     ctx.fillStyle = 'rgb(' + TINTS[tint()].rgb + ')';
     ctx.beginPath(); ctx.arc(fx, fy, 3 * scale, 0, TAU); ctx.fill();
   }
-  const ring = drafting && !still ? 10 + 2.5 * Math.sin(time * 3) : 10;
+  const ring = drafting && !still ? 11 + 2.5 * Math.sin(time * 3) : 11;
   ctx.strokeStyle = '#E3B866'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.arc(fx, fy, ring, 0, TAU); ctx.stroke();
 
-  const roomR = W - 30 - (fx + 44), roomL = fx - 44 - 30;
+  // Room for the label on each side, stopping at an open panel so the label is never hidden behind one.
+  const wide = W > 760, body = document.body.classList;
+  const edgeL = wide && body.contains('cataloguing') ? cat.offsetWidth : 0;
+  const edgeR = wide && body.contains('composing') ? W - sheet.offsetWidth : W;
+  const roomR = edgeR - 30 - (fx + 44), roomL = fx - 44 - 30 - edgeL;
   let flip = fx < cx;
-  if ((flip ? roomL : roomR) < 200) flip = roomL > roomR;
-  labelEl.style.maxWidth = Math.max(120, Math.min(250, flip ? roomL : roomR)) + 'px';
+  if ((flip ? roomL : roomR) < 220) flip = roomL > roomR;
+  labelEl.style.maxWidth = Math.max(120, Math.min(280, flip ? roomL : roomR)) + 'px';
   const lw = labelEl.offsetWidth;
   const lx = fx + (flip ? -44 : 44);
   const ly = Math.max(34, Math.min(H - labelEl.offsetHeight - 34, fy - 46));
@@ -575,6 +582,44 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('resize', resize);
 document.querySelectorAll('.net-opt').forEach(b => b.addEventListener('click', () => setNetwork(b.dataset.net)));
+
+// --- Music ---
+// On unless the visitor has turned it off. Browsers only allow sound after a click or key press, so "on"
+// at page load means it starts at the visitor's first interaction with the page.
+const MUSIC_DEFAULT_ON = true;
+const MUSIC_KEY = 'arbor-music';
+let musicOn = MUSIC_DEFAULT_ON;
+try { const saved = localStorage.getItem(MUSIC_KEY); if (saved) musicOn = saved === 'on'; } catch (err) { }
+const player = createPlayer(showMusic);
+function showMusic() {
+  const button = $('#music');
+  const label = !musicOn ? 'Music is off. Turn it on' : player.title ? 'Now playing: ' + player.title + '. Turn the music off' : 'Music is on. Turn it off';
+  button.setAttribute('aria-pressed', String(musicOn));
+  button.setAttribute('aria-label', label);
+  button.title = label;
+}
+// The first click or key press anywhere starts the music, except a click on the music button itself.
+function firstGesture(event) {
+  if (event.target instanceof Element && event.target.closest('#music')) return;
+  stopWaiting();
+  if (musicOn) player.start();
+}
+function stopWaiting() {
+  window.removeEventListener('pointerdown', firstGesture, true);
+  window.removeEventListener('keydown', firstGesture, true);
+}
+if (musicOn) {
+  window.addEventListener('pointerdown', firstGesture, true);
+  window.addEventListener('keydown', firstGesture, true);
+}
+$('#music').addEventListener('click', () => {
+  musicOn = !musicOn;
+  try { localStorage.setItem(MUSIC_KEY, musicOn ? 'on' : 'off'); } catch (err) { }
+  stopWaiting();
+  if (musicOn) player.start(); else player.stop();
+  showMusic();
+});
+showMusic();
 
 resize(); refresh(); showNetwork();
 // A returning visitor who connected before: fetch the wallet code quietly and restore the connection.
