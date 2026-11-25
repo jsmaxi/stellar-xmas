@@ -1,0 +1,43 @@
+{
+  "name": "arbor-stellaris",
+  "version": "0.1.0",
+  "description": "A community Christmas tree on the Stellar network. Every star is a greeting, and together they draw the tree.",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "JS Maxi",
+    "url": "https://github.com/jsmaxi"
+  },
+  "homepage": "https://github.com/jsmaxi/stellar-xmas#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jsmaxi/stellar-xmas.git",
+    "directory": "prototype"
+  },
+  "bugs": {
+    "url": "https://github.com/jsmaxi/stellar-xmas/issues"
+  },
+  "keywords": [
+    "stellar",
+    "soroban",
+    "christmas",
+    "greetings",
+    "stellar-wallets-kit",
+    "vite"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@creit-tech/stellar-wallets-kit": "npm:@jsr/creit-tech__stellar-wallets-kit@2.8.0"
+  },
+  "devDependencies": {
+    "vite": "8.3.8"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

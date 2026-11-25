@@ -1,5 +1,7 @@
-// Zero-dependency static server for local preview. Uses only Node built-ins.
-// Usage: node serve.mjs [folder] [port]   (defaults: prototype, 4173)
+// Zero-dependency static server for a quick look at the page. Uses only Node built-ins, so nothing is installed.
+// It serves the app's source as-is (falling back to its public/ folder), which is enough to see the tree and the
+// compose flow. The wallet picker needs the real build: run "npm install" then "npm run dev" inside prototype/.
+// Usage: node serve.mjs [folder] [port]   (defaults: prototype, 4173). To serve a finished build: node serve.mjs prototype/dist
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -19,7 +21,8 @@ createServer(async (req, res) => {
     if (path.endsWith('/')) path += 'index.html';
     const file = normalize(join(root, path));
     if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end('Forbidden'); return; }
-    const body = await readFile(file);
+    // Vite serves public/ at the site root; mirror that so icons and robots.txt resolve here too.
+    const body = await readFile(file).catch(() => readFile(normalize(join(root, 'public', path))));
     res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     res.end(body);
   } catch {

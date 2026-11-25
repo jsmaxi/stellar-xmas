@@ -1,7 +1,7 @@
 # Draws the social share image (og-image.png) and the touch icon (apple-touch-icon.png).
 # Uses System.Drawing, which ships with Windows PowerShell, so there is nothing to install.
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\make-share-images.ps1
-param([string]$OutDir = (Join-Path $PSScriptRoot '..\prototype'))
+param([string]$OutDir = (Join-Path $PSScriptRoot '..\prototype\public'))
 
 Add-Type -AssemblyName System.Drawing
 
