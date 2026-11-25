@@ -67,8 +67,7 @@
 
   <div class="frame" aria-hidden="true">
     <i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i>
-    <span class="plate tr">Tab. XXV</span>
-    <span class="plate bl">Epoch MMXXVI</span>
+    <span class="plate tr" id="plate-ledger" hidden></span>
   </div>
 
   <div class="top" id="top">
@@ -108,24 +107,24 @@
   </div>
 
   <section class="latest" aria-label="Latest entries">
-    <span class="eyebrow">Latest entries</span>
+    <span class="eyebrow hatted">
+      <svg class="hat" viewBox="0 0 34 30" aria-hidden="true">
+        <path d="M5 21 Q8 5 19 5 Q27 6 29 15 Q25 10 21 13 L24 21 Z" fill="#C5483C" />
+        <rect x="2" y="19" width="24" height="7" rx="3.5" fill="#F1E8D4" />
+        <circle cx="29.5" cy="16" r="3.2" fill="#F1E8D4" />
+      </svg>Latest entries</span>
     <ol class="rows" id="latest"></ol>
   </section>
 
   <div class="legend" aria-hidden="true">
-    <span>Amber<i style="background: var(--gold)"></i></span>
-    <span>Ivory<i style="background: var(--cream)"></i></span>
-    <span>Frost<i style="background: var(--frost)"></i></span>
-    <span>Uncharted<i
-        style="background: var(--mute); width: 3px; height: 3px; margin-left: 12px; margin-right: 2px"></i></span>
     <span class="hint">Drag to turn the tree</span>
   </div>
 
   <div class="cta">
     <button class="btn" id="open">Chart your star</button>
-    <p class="note">Design prototype · sample data · nothing is sent</p>
-    <p class="note disclaimer">Independent, not affiliated with the Stellar Development Foundation</p>
   </div>
+
+  <p class="foot">Prototype: sample data, nothing is sent · Independent, not affiliated with the Stellar Development Foundation</p>
 
   <div class="label" id="label" aria-hidden="true">
     <div class="no"></div>

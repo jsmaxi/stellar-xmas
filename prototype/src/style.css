@@ -152,11 +152,6 @@ button {
   right: 44px;
 }
 
-.plate.bl {
-  bottom: -5px;
-  left: 44px;
-}
-
 .top {
   position: fixed;
   top: 0;
@@ -235,22 +230,23 @@ h1 {
   font: 500 12px/1 var(--mono);
   letter-spacing: .18em;
   text-transform: uppercase;
-  color: var(--gold);
-  background: rgba(10, 14, 26, .6);
+  color: var(--ink);
+  background: var(--gold);
   border: 1px solid var(--gold);
   border-radius: 0;
   padding: 18px 30px;
   cursor: pointer;
-  transition: background .2s, color .2s;
+  transition: background .2s, border-color .2s, color .2s;
 }
 
 .btn:hover {
-  background: var(--gold);
-  color: var(--ink);
+  background: var(--cream);
+  border-color: var(--cream);
 }
 
 .btn.ghost {
   color: var(--cream);
+  background: rgba(10, 14, 26, .6);
   border-color: var(--line);
 }
 
@@ -358,18 +354,8 @@ h1 {
   transition: opacity .4s;
 }
 
-.legend i {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-left: 10px;
-  vertical-align: middle;
-}
-
 .legend .hint {
   color: var(--mute);
-  margin-top: 6px;
 }
 
 .cta {
@@ -382,11 +368,30 @@ h1 {
   transition: opacity .3s;
 }
 
-.note {
-  font: 400 11px/1 var(--mono);
-  letter-spacing: .1em;
-  color: var(--mute);
-  margin: 12px 0 0;
+/* One quiet line of small print, sitting on the bottom edge of the frame. */
+.foot {
+  position: fixed;
+  left: 50%;
+  bottom: 9px;
+  transform: translateX(-50%);
+  z-index: 3;
+  margin: 0;
+  padding: 0 12px;
+  max-width: calc(100% - 60px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 11px/1.1 var(--mono);
+  letter-spacing: .06em;
+  color: var(--dim);
+  background: var(--ink);
+  transition: opacity .3s;
+}
+
+/* An open panel would cut the line in half, so it steps aside. */
+body.composing .foot,
+body.cataloguing .foot {
+  opacity: 0;
 }
 
 /* Wallet control in the header: "Connect wallet", or the address and "Disconnect" */
@@ -519,13 +524,6 @@ h1 {
 .net-sep {
   font: 400 12px/1 var(--mono);
   color: var(--mute);
-}
-
-.disclaimer {
-  margin-top: 8px;
-  line-height: 1.5;
-  color: var(--dim);
-  opacity: .55;
 }
 
 .label {
@@ -945,10 +943,6 @@ textarea:focus-visible,
     right: 24px;
   }
 
-  .plate.bl {
-    left: 24px;
-  }
-
   .top {
     padding-top: 36px;
     flex-direction: column;
@@ -977,8 +971,20 @@ textarea:focus-visible,
   }
 
   .cta {
-    bottom: 34px;
+    bottom: 80px;
     width: calc(100% - 60px);
+  }
+
+  /* On a phone the small print wraps, so it sits inside the frame instead of on its edge. */
+  .foot {
+    bottom: 22px;
+    width: calc(100% - 60px);
+    padding: 0;
+    white-space: normal;
+    text-align: center;
+    font-size: 10px;
+    line-height: 1.5;
+    background: none;
   }
 
   .cta .btn {
@@ -1313,4 +1319,20 @@ body.composing .latest {
 body.resizing .sheet,
 body.resizing .cat {
   transition: none;
+}
+
+/* A Santa hat perched on the first letter of "Latest entries". */
+.hatted {
+  position: relative;
+  display: inline-block;
+}
+
+.hat {
+  position: absolute;
+  left: -11px;
+  bottom: 100%;
+  width: 27px;
+  height: auto;
+  margin-bottom: -6px;
+  transform: rotate(-16deg);
 }

@@ -116,7 +116,7 @@ function target() {
   const x0 = (!m && document.body.classList.contains('cataloguing')) ? cat.offsetWidth : 0;
   const x1 = (!m && composing) ? W - sheet.offsetWidth : W;
   const y1 = (m && composing) ? H - sheet.offsetHeight : H;
-  const mt = m ? (composing ? 62 : topEl.offsetHeight + 46) : Math.max(112, H * 0.15);
+  const mt = m ? (composing ? 84 : topEl.offsetHeight + 96) : Math.max(128, H * 0.16);
   const clear = H - ctaEl.getBoundingClientRect().top + 18;
   const mb = m ? (composing ? 26 : clear) : Math.max(clear, H * 0.17);
   const availH = Math.max(120, y1 - mt - mb), availW = Math.max(160, x1 - x0 - 72);
@@ -131,13 +131,6 @@ function turnTo(slot) {
   rotGoal = goal + TAU * Math.round((rot - goal) / TAU);
 }
 
-function sparkle(x, y, r) {
-  ctx.beginPath();
-  ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r * 0.72, y);
-  ctx.quadraticCurveTo(x, y, x, y + r); ctx.quadraticCurveTo(x, y, x - r * 0.72, y);
-  ctx.quadraticCurveTo(x, y, x, y - r); ctx.closePath();
-}
-
 function draw(time) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -146,9 +139,23 @@ function draw(time) {
   const scale = 1.12 * Math.max(0.62, Math.min(1.3, hc / 560));
   const placing = step === 'place';
 
-  const apexY = top - hc * 0.06;
+  // A soft glow behind the tree and a pool of light on the ground give it depth.
+  const baseY = top + hc * cp, midY = top + hc * 0.56;
+  const glow = ctx.createRadialGradient(cx, midY, 0, cx, midY, hc * 0.74);
+  glow.addColorStop(0, 'rgba(227,184,102,0.10)');
+  glow.addColorStop(0.5, 'rgba(130,160,225,0.05)');
+  glow.addColorStop(1, 'rgba(130,160,225,0)');
+  ctx.fillStyle = glow; ctx.fillRect(cx - hc, top - hc * 0.3, hc * 2, hc * 1.7);
+  ctx.save(); ctx.translate(cx, baseY); ctx.scale(1, sp * 1.2);
+  const pool = ctx.createRadialGradient(0, 0, R * 0.15, 0, 0, R * 1.6);
+  pool.addColorStop(0, 'rgba(241,232,212,0.11)'); pool.addColorStop(1, 'rgba(241,232,212,0)');
+  ctx.fillStyle = pool; ctx.beginPath(); ctx.arc(0, 0, R * 1.6, 0, TAU); ctx.fill();
+  ctx.restore();
+
+  // The star on top is the focal point: an outline until Christmas Day, then lit.
+  const starR = Math.max(17, hc * 0.052), starY = top - starR * 1.05 - 4;
   ctx.strokeStyle = 'rgba(241,232,212,0.16)'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
-  ctx.beginPath(); ctx.moveTo(cx, apexY + 14); ctx.lineTo(cx, top + hc * cp + hc * 0.06); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, starY + starR + 3); ctx.lineTo(cx, baseY + hc * 0.06); ctx.stroke();
   ctx.setLineDash([]);
 
   for (let k = 1; k <= 5; k++) {
@@ -165,19 +172,35 @@ function draw(time) {
     }
   }
 
-  sparkle(cx, apexY, Math.max(12, hc * 0.038));
-  if (christmas) { ctx.fillStyle = '#E3B866'; ctx.fill(); }
-  else { ctx.strokeStyle = '#E3B866'; ctx.lineWidth = 1; ctx.stroke(); }
-  ctx.font = '500 11px "IBM Plex Mono", monospace'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(168,160,140,0.9)';
-  const capX = cx + Math.max(12, hc * 0.038) + 12;
-  let cap = christmas ? 'S T E L L A   P R I M A' : 'L I G H T S   O N   2 5   D E C';
-  if (capX + ctx.measureText(cap).width > W - 34) cap = christmas ? 'L I T' : '2 5   D E C';
-  ctx.fillText(cap, capX, apexY);
+  const breathe = still ? 1 : 0.86 + 0.14 * Math.sin(time * 1.3);
+  const halo = ctx.createRadialGradient(cx, starY, 0, cx, starY, starR * 3.2);
+  halo.addColorStop(0, 'rgba(227,184,102,' + ((christmas ? 0.42 : 0.15) * breathe).toFixed(3) + ')');
+  halo.addColorStop(1, 'rgba(227,184,102,0)');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, starY, starR * 3.2, 0, TAU); ctx.fill();
+  // Eight points: long ones up, down and sideways, short ones on the diagonals.
+  ctx.beginPath();
+  for (let k = 0; k < 16; k++) {
+    const a = k * TAU / 16 - Math.PI / 2;
+    const reach = k % 2 ? 0.17 : k % 4 ? 0.42 : k % 8 ? 0.8 : 1;
+    const px = cx + Math.cos(a) * starR * reach, py = starY + Math.sin(a) * starR * reach;
+    if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = christmas ? '#E3B866' : 'rgba(227,184,102,0.14)'; ctx.fill();
+  ctx.strokeStyle = '#E3B866'; ctx.lineWidth = 1.1; ctx.stroke();
+  ctx.fillStyle = '#E3B866'; ctx.beginPath(); ctx.arc(cx, starY, 1.7, 0, TAU); ctx.fill();
+  // Its caption sits centred above it, when there is room.
+  const capY = starY - starR - 15;
+  if (capY > 30) {
+    ctx.font = '500 11px "IBM Plex Mono", monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(168,160,140,0.9)';
+    ctx.fillText(christmas ? 'S T E L L A   P R I M A' : 'L I G H T S   O N   2 5   D E C', cx, capY);
+    ctx.textAlign = 'start';
+  }
 
   for (let i = 0; i < N; i++) {
     const r = R * RAD[i], a = i * GA + rot, c = Math.cos(a), s = Math.sin(a);
-    sx[i] = cx + r * c * (1 + 0.1 * s * RAD[i]);
+    sx[i] = cx + r * c * (1 + 0.16 * s * RAD[i]);
     sy[i] = top + T[i] * hc * cp + r * s * sp;
     sz[i] = (s + 1) / 2;
   }
@@ -185,15 +208,15 @@ function draw(time) {
   ctx.fillStyle = '#F1E8D4';
   for (let i = 0; i < N; i++) {
     if (stars.has(i)) continue;
-    ctx.globalAlpha = placing ? 0.2 + 0.45 * sz[i] : 0.07 + 0.13 * sz[i];
+    ctx.globalAlpha = placing ? 0.2 + 0.45 * sz[i] : 0.05 + 0.17 * sz[i];
     ctx.beginPath(); ctx.arc(sx[i], sy[i], placing ? 1.3 * scale : 0.95 * scale, 0, TAU); ctx.fill();
   }
 
   for (const e of stars.values()) {
     const i = e.slot, z = sz[i];
     const tw = still ? 1 : 0.84 + 0.16 * Math.sin(time * (1.1 + (i % 7) * 0.23) + i * 12.9898);
-    const alpha = (0.26 + 0.74 * z) * tw * (placing ? 0.55 : 1);
-    const r = (0.9 + e.mag * 1.15) * (0.62 + 0.5 * z) * scale;
+    const alpha = (0.14 + 0.86 * Math.pow(z, 1.4)) * tw * (placing ? 0.55 : 1);
+    const r = (0.9 + e.mag * 1.15) * (0.42 + 0.9 * z) * scale;
     ctx.fillStyle = 'rgb(' + TINTS[e.tint].rgb + ')';
     if (e.mag > 1.1) { ctx.globalAlpha = alpha * 0.1; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 2.8, 0, TAU); ctx.fill(); }
     ctx.globalAlpha = alpha;
@@ -203,6 +226,16 @@ function draw(time) {
       const f = r * 3.4;
       ctx.beginPath(); ctx.moveTo(sx[i] - f, sy[i]); ctx.lineTo(sx[i] + f, sy[i]); ctx.moveTo(sx[i], sy[i] - f); ctx.lineTo(sx[i], sy[i] + f); ctx.stroke();
     }
+  }
+  // Faint reflections of the lowest, nearest stars on the ground.
+  for (const e of stars.values()) {
+    const i = e.slot, z = sz[i], low = (T[i] - 0.7) / 0.3;
+    if (low <= 0 || z < 0.5 || placing) continue;
+    const r = (0.9 + e.mag * 1.15) * (0.42 + 0.9 * z) * scale;
+    const groundY = baseY + (sy[i] - top - T[i] * hc * cp);
+    ctx.fillStyle = 'rgb(' + TINTS[e.tint].rgb + ')';
+    ctx.globalAlpha = 0.13 * low * z;
+    ctx.beginPath(); ctx.ellipse(sx[i], groundY + (1 - T[i]) * hc * cp * 0.55, r * 0.8, r * 2.4, 0, 0, TAU); ctx.fill();
   }
   ctx.globalAlpha = 1;
 
@@ -345,8 +378,25 @@ function refresh() {
   $('#latest').replaceChildren(...arrivals.slice(-3).reverse().map(row));
 }
 
+// --- Latest ledger, shown on the frame's top edge ---
+// Read from the Stellar Development Foundation's public Horizon servers. If that fails the label stays hidden.
+const HORIZON = { testnet: 'https://horizon-testnet.stellar.org/', mainnet: 'https://horizon.stellar.org/' };
+async function showLedger() {
+  const asked = network, plate = $('#plate-ledger');
+  if (document.hidden) return;
+  try {
+    const sequence = (await (await fetch(HORIZON[asked])).json()).core_latest_ledger;
+    if (asked !== network || !Number.isFinite(sequence)) return;
+    plate.textContent = (asked === 'mainnet' ? 'Mainnet' : 'Testnet') + ' · Ledger ' + sequence.toLocaleString('en-US');
+    plate.hidden = false;
+  } catch (err) { plate.hidden = true; }
+}
+setInterval(showLedger, 10000);
+
 // Everything on the page that names or depends on the network.
 function showNetwork() {
+  $('#plate-ledger').hidden = true;
+  showLedger();
   document.querySelectorAll('.net-opt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.net === network)));
   $('#s-fee').textContent = NETWORKS[network].fee;
   showWallet();
