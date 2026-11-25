@@ -64,6 +64,20 @@ Build with `stellar contract build`, not `cargo build`. The compiled contract la
 
 <p align="center">. * . + . * . + . * . + . * .</p>
 
+## Dependency checks
+
+`.github/workflows/audit.yml` checks dependencies for known vulnerabilities whenever a dependency file changes,
+and every Monday. To run the web app's check yourself (it installs nothing):
+
+```
+node tools/audit-shipped.mjs
+```
+
+It fails only for advisories in packages the site ships or builds with. The wallet kit also depends on libraries
+for wallets this site doesn't enable; advisories in those are listed for information.
+
+<p align="center">. * . + . * . + . * . + . * .</p>
+
 ## Contributing
 
 Feel free to contribute by opening a PR or raising an issue.

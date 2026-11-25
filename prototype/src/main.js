@@ -24,19 +24,25 @@ const NETWORKS = {
   testnet: { explorer: 'testnet', fee: 'About 0.06 test XLM', sample: { seed: 20261225, count: 412 } },
   mainnet: { explorer: 'public', fee: 'About 0.06 XLM', sample: { seed: 20261224, count: 268 } },
 };
+// True only for the networks listed above. A plain NETWORKS[name] lookup would also accept words like
+// "constructor", which every object answers to, and a link carrying one would break the page.
+const known = name => typeof name === 'string' && Object.hasOwn(NETWORKS, name);
 // What a first-time visitor sees. Change to 'mainnet' once the real tree is live there.
 const DEFAULT_NETWORK = 'testnet';
 const NETWORK_KEY = 'arbor-network';
 // A link's ?network= wins, then the visitor's last choice, then the default.
 function startingNetwork() {
   const fromUrl = new URLSearchParams(location.search).get('network');
-  if (NETWORKS[fromUrl]) return fromUrl;
-  try { const saved = localStorage.getItem(NETWORK_KEY); if (NETWORKS[saved]) return saved; } catch (err) { }
+  if (known(fromUrl)) return fromUrl;
+  try { const saved = localStorage.getItem(NETWORK_KEY); if (known(saved)) return saved; } catch (err) { }
   return DEFAULT_NETWORK;
 }
 let network = startingNetwork();
 
 const short = a => a.slice(0, 4) + '…' + a.slice(-4);
+// Greetings are written by other people. Control characters, and the ones that reverse the direction of text,
+// are dropped before a greeting is shown, so one can't disguise what it says.
+const tidy = text => String(text).replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]+/g, ' ').trim();
 // Account page on the Stellar Expert explorer, for the network being viewed.
 const explorer = addr => 'https://stellar.expert/explorer/' + NETWORKS[network].explorer + '/account/' + encodeURIComponent(addr);
 // This page's address for the network being viewed and, optionally, one star. The star is in the address
@@ -71,8 +77,11 @@ function sampleTree({ seed, count }) {
   return { stars, arrivals };
 }
 const trees = {};
+// The two preview aids (?sample= here and ?date= further down) only work when the page is opened from this
+// computer. On the live site they are ignored, so a crafted link can't make it look empty, full or closed.
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 // Preview aid while the tree is sample data: ?sample=0 shows an empty tree, ?sample=1000 a full one.
-const sampleParam = new URLSearchParams(location.search).get('sample');
+const sampleParam = LOCAL ? new URLSearchParams(location.search).get('sample') : null;
 const sampleCount = net => sampleParam === null || !Number.isFinite(Number(sampleParam))
   ? NETWORKS[net].sample.count : Math.max(0, Math.min(N, Math.floor(Number(sampleParam))));
 const treeFor = net => trees[net] || (trees[net] = sampleTree({ seed: NETWORKS[net].sample.seed, count: sampleCount(net) }));
@@ -95,7 +104,7 @@ let cardKey = '', emptyShown = false, burst = null;
 const SEASON = 2026;
 const LIT_FROM = new Date(SEASON, 11, 25).getTime(), CLOSES_AT = Date.UTC(SEASON + 1, 0, 7);
 // Preview aid: ?date=2026-12-26 shows the page as it will look on that day.
-const pretend = Date.parse(new URLSearchParams(location.search).get('date') || '');
+const pretend = LOCAL ? Date.parse(new URLSearchParams(location.search).get('date') || '') : NaN;
 const today = () => Number.isFinite(pretend) ? pretend : Date.now();
 let christmas = false, closed = false;
 function showSeason() {
@@ -354,7 +363,7 @@ function setCard(slot) {
   cardKey = key;
   const e = stars.get(slot);
   $('#card-no').textContent = no(slot) + (slot === mine ? ' · your star' : '');
-  $('#card-msg').textContent = e.msg;
+  $('#card-msg').textContent = tidy(e.msg);
   $('#card-addr').textContent = short(e.addr);
   $('#card-addr').href = explorer(e.addr);
   $('#card-date').textContent = 'Charted ' + new Date(e.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -370,7 +379,7 @@ function setLabel(slot, drafting, lx, ly, flip, lw) {
     labelKey = key;
     const e = stars.get(slot);
     labelEl.children[0].textContent = no(slot) + (drafting ? ' · your star' : (slot === mine ? ' · your star' : ''));
-    labelEl.children[1].textContent = drafting ? (draft || 'Your greeting') : e.msg;
+    labelEl.children[1].textContent = drafting ? (draft || 'Your greeting') : tidy(e.msg);
     labelEl.children[2].textContent = drafting ? 'Not yet signed' : short(e.addr);
   }
   labelEl.classList.toggle('flip', flip);
@@ -450,7 +459,7 @@ function row(e) {
   const li = document.createElement('li'), b = document.createElement('button');
   b.className = 'row'; b.type = 'button';
   const n = document.createElement('span'); n.className = 'no'; n.textContent = no(e.slot);
-  const g = document.createElement('span'); g.className = 'g'; g.textContent = e.msg;
+  const g = document.createElement('span'); g.className = 'g'; g.textContent = tidy(e.msg);
   b.append(n, g);
   b.addEventListener('click', () => { closeCat(); select(e.slot, true); });
   // The address sits beside the button, not inside it, so it can be a real link to the explorer.
@@ -493,7 +502,7 @@ function showNetwork() {
 
 // Switches to the other network's tree. Ignored while a star is being charted.
 function setNetwork(next) {
-  if (!NETWORKS[next] || next === network || step === 'sending') return;
+  if (!known(next) || next === network || step === 'sending') return;
   closeSheet(); closeCat();
   network = next;
   const tree = treeFor(network);

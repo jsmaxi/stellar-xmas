@@ -110,7 +110,7 @@ function row(wallet) {
 
   const body = el('span', 'w-body');
   body.append(el('span', 'w-name', wallet.name));
-  if (NOTES[wallet.id]) body.append(el('span', 'w-sub', NOTES[wallet.id]));
+  if (Object.hasOwn(NOTES, wallet.id)) body.append(el('span', 'w-sub', NOTES[wallet.id]));
 
   button.append(bauble, body, el('span', 'w-state', wallet.isAvailable ? 'Detected' : 'Install'));
   if (!wallet.isAvailable) button.setAttribute('aria-label', wallet.name + ', not installed. Opens its website in a new tab.');

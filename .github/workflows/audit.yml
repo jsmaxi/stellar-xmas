@@ -1,0 +1,66 @@
+# Checks dependencies for known vulnerabilities: the web app's npm packages and the contracts' Rust crates.
+# Runs when a dependency file changes, every Monday morning, and on demand from the Actions tab.
+name: Dependency audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - prototype/package.json
+      - prototype/package-lock.json
+      - prototype/src/wallet.js
+      - Cargo.toml
+      - Cargo.lock
+      - contracts/**/Cargo.toml
+      - rust-toolchain.toml
+      - tools/audit-shipped.mjs
+      - .github/workflows/audit.yml
+  pull_request:
+    paths:
+      - prototype/package.json
+      - prototype/package-lock.json
+      - prototype/src/wallet.js
+      - Cargo.toml
+      - Cargo.lock
+      - contracts/**/Cargo.toml
+      - rust-toolchain.toml
+      - tools/audit-shipped.mjs
+      - .github/workflows/audit.yml
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+# The jobs only read the repository.
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    name: Web app (npm)
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned to an exact commit, so a moved version tag can't change what runs here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # Fails only for advisories in packages the site ships or builds with. See the script for why.
+      - run: node tools/audit-shipped.mjs
+
+  cargo:
+    name: Contracts (cargo)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # rust-toolchain.toml selects the Rust version; rustup installs it on first use.
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      # Until Cargo.lock is committed this audits the newest versions cargo would pick, not a fixed set.
+      - name: Make sure there is a lock file
+        run: test -f Cargo.lock || cargo generate-lockfile
+      - name: Audit Rust dependencies
+        run: cargo audit

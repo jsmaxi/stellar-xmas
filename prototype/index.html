@@ -163,7 +163,7 @@
 
     <section class="pane" data-pane="write">
       <label class="eyebrow" for="msg">Your greeting</label>
-      <textarea id="msg" rows="3" placeholder="Warm wishes" enterkeyhint="next"></textarea>
+      <textarea id="msg" rows="3" placeholder="Warm wishes" enterkeyhint="next" maxlength="280"></textarea>
       <div class="meta"><span id="bytes">0 / 140 bytes</span><span>Public and permanent</span></div>
       <p class="err" id="err" role="alert"></p>
       <fieldset class="tints">
@@ -241,7 +241,7 @@
     <header>
       <div class="head"><span class="eyebrow">Index</span><button class="x" id="cat-close">Close</button></div>
       <h2 id="cat-h">Catalogue of stars</h2>
-      <input class="search" id="search" type="search" placeholder="Search a greeting, number or address"
+      <input class="search" id="search" type="search" maxlength="80" placeholder="Search a greeting, number or address"
         aria-label="Search the catalogue">
       <p class="count" id="cat-count"></p>
     </header>
