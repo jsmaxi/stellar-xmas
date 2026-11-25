@@ -73,7 +73,12 @@
 
   <div class="top" id="top">
     <div class="title">
-      <span class="eyebrow">Stellar · Testnet</span>
+      <div class="net" role="group" aria-label="Network">
+        <span class="eyebrow">Stellar ·</span>
+        <button class="net-opt" data-net="testnet" aria-pressed="true">Testnet</button>
+        <span class="net-sep" aria-hidden="true">/</span>
+        <button class="net-opt" data-net="mainnet" aria-pressed="false">Mainnet</button>
+      </div>
       <h1>Arbor Stellaris</h1>
       <p class="sub">A Christmas tree charted by its greetings</p>
     </div>
@@ -104,6 +109,7 @@
   <div class="cta">
     <button class="btn" id="open">Chart your star</button>
     <p class="note">Design prototype · sample data · nothing is sent</p>
+    <p class="note disclaimer">Independent, not affiliated with the Stellar Development Foundation</p>
   </div>
 
   <div class="label" id="label" aria-hidden="true">
@@ -165,7 +171,7 @@
         </div>
         <div>
           <dt>Network fee</dt>
-          <dd>About 0.06 XLM</dd>
+          <dd id="s-fee">About 0.06 test XLM</dd>
         </div>
         <div>
           <dt>Wallet</dt>

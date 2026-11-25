@@ -1,7 +1,8 @@
 // Wallet connection through Creit Tech's Stellar Wallets Kit (JSR package, v2 API).
 // main.js loads this file on demand, so the tree appears before any wallet code is fetched.
+// Only the kit's connection logic is used here. The picker people see is ours (picker.js), not the kit's popup.
 import { StellarWalletsKit } from '@creit-tech/stellar-wallets-kit/sdk';
-import { KitEventType, Networks, SwkAppDarkTheme } from '@creit-tech/stellar-wallets-kit/types';
+import { KitEventType, Networks } from '@creit-tech/stellar-wallets-kit/types';
 import { AlbedoModule } from '@creit-tech/stellar-wallets-kit/modules/albedo';
 import { VarialModule } from '@creit-tech/stellar-wallets-kit/modules/freighter';
 import { HanaModule } from '@creit-tech/stellar-wallets-kit/modules/hana';
@@ -19,29 +20,21 @@ const wallets = () => [
   new HanaModule(),
 ];
 
-// Testnet for now. Switch to Networks.PUBLIC for mainnet.
-export const NETWORK = Networks.TESTNET;
-
-// The kit's dark theme, recoloured to match the star atlas.
-const THEME = {
-  ...SwkAppDarkTheme,
-  background: '#0C111F',
-  'background-secondary': '#111A30',
-  'foreground-strong': '#F1E8D4',
-  foreground: '#F1E8D4',
-  'foreground-secondary': '#A8A08C',
-  primary: '#E3B866',
-  'primary-foreground': '#0A0E1A',
-  border: 'rgba(241, 232, 212, 0.22)',
-  'border-radius': '0px',
-  'font-family': "'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace",
-};
+// The page's network names mapped to the kit's. main.js calls setNetwork() on load and on every switch.
+const KIT_NETWORKS = { testnet: Networks.TESTNET, mainnet: Networks.PUBLIC };
+let network = Networks.TESTNET;
 
 let started = false;
 function start() {
   if (started) return;
-  StellarWalletsKit.init({ modules: wallets(), network: NETWORK, theme: THEME });
+  StellarWalletsKit.init({ modules: wallets(), network });
   started = true;
+}
+
+/** Points the kit at 'testnet' or 'mainnet'. Wallets that take the network from the app sign for this one. */
+export function setNetwork(name) {
+  network = KIT_NETWORKS[name] || Networks.TESTNET;
+  if (started) StellarWalletsKit.setNetwork(network);
 }
 
 /** The address the kit already remembers from an earlier visit, or null. */
@@ -55,11 +48,17 @@ export async function currentAddress() {
   }
 }
 
-/** Returns the connected address, opening the kit's wallet picker if nobody is connected yet. */
-export async function connect() {
-  const known = await currentAddress();
-  if (known) return known;
-  const { address } = await StellarWalletsKit.authModal();
+/** The wallets to offer: [{ id, name, type, icon, url, isAvailable, isPlatformWrapper }]. Takes up to a second. */
+export async function listWallets() {
+  start();
+  return StellarWalletsKit.refreshSupportedWallets();
+}
+
+/** Asks the chosen wallet for its address (this is what makes the wallet's own approval window appear). */
+export async function connectWith(walletId) {
+  start();
+  StellarWalletsKit.setWallet(walletId);
+  const { address } = await StellarWalletsKit.fetchAddress();
   return address;
 }
 

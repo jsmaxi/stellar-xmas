@@ -1,3 +1,5 @@
+import { pickWallet } from './picker.js';
+
 const N = 1000, LIMIT = 140, GA = Math.PI * (3 - Math.sqrt(5)), PHI = 0.24, TAU = Math.PI * 2;
 const TINTS = [{ name: 'Amber', rgb: '227,184,102' }, { name: 'Ivory', rgb: '241,232,212' }, { name: 'Frost', rgb: '169,196,232' }];
 const POOL = [
@@ -14,11 +16,29 @@ const POOL = [
 const $ = s => document.querySelector(s);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let seed = 20261225;
-const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const fakeAddr = () => { let s = 'G'; for (let i = 0; i < 55; i++) s += B32[Math.floor(rnd() * 32)]; return s; };
+// --- Networks ---
+// Each network has its own tree. Until the contract exists, both are filled with sample data.
+const NETWORKS = {
+  testnet: { explorer: 'testnet', fee: 'About 0.06 test XLM', sample: { seed: 20261225, count: 412 } },
+  mainnet: { explorer: 'public', fee: 'About 0.06 XLM', sample: { seed: 20261224, count: 268 } },
+};
+// What a first-time visitor sees. Change to 'mainnet' once the real tree is live there.
+const DEFAULT_NETWORK = 'testnet';
+const NETWORK_KEY = 'arbor-network';
+// A link's ?network= wins, then the visitor's last choice, then the default.
+function startingNetwork() {
+  const fromUrl = new URLSearchParams(location.search).get('network');
+  if (NETWORKS[fromUrl]) return fromUrl;
+  try { const saved = localStorage.getItem(NETWORK_KEY); if (NETWORKS[saved]) return saved; } catch (err) { }
+  return DEFAULT_NETWORK;
+}
+let network = startingNetwork();
+
 const short = a => a.slice(0, 4) + '…' + a.slice(-4);
+// Account page on the Stellar Expert explorer, for the network being viewed.
+const explorer = addr => 'https://stellar.expert/explorer/' + NETWORKS[network].explorer + '/account/' + encodeURIComponent(addr);
+// This page's address with the network in it, so a shared star link opens the right tree.
+const pageUrl = hash => location.pathname + '?network=' + network + (hash || '');
 const no = slot => 'No. ' + (slot + 1);
 const bytes = s => new TextEncoder().encode(s).length;
 
@@ -29,17 +49,26 @@ for (let i = 0; i < N; i++) {
 }
 const where = slot => T[slot] < 0.45 ? 'the crown' : T[slot] < 0.75 ? 'the middle boughs' : 'the lower boughs';
 
-const stars = new Map();
-const arrivals = [];
-(() => {
+// Sample data: invented greetings and addresses, different for each network.
+function sampleTree({ seed, count }) {
+  let s = seed;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const fakeAddr = () => { let a = 'G'; for (let i = 0; i < 55; i++) a += B32[Math.floor(rnd() * 32)]; return a; };
+  const stars = new Map(), arrivals = [];
   const order = Array.from({ length: N }, (_, i) => i);
   for (let i = N - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1));[order[i], order[j]] = [order[j], order[i]]; }
-  for (let k = 0; k < 412; k++) {
+  for (let k = 0; k < count; k++) {
     const r = rnd();
     const e = { slot: order[k], msg: POOL[Math.floor(rnd() * POOL.length)], addr: fakeAddr(), tint: r < 0.3 ? 0 : r < 0.8 ? 1 : 2, mag: 0.75 + Math.pow(rnd(), 2.2) * 1.1 };
     stars.set(e.slot, e); arrivals.push(e);
   }
-})();
+  return { stars, arrivals, mine: null };
+}
+const trees = {};
+const treeFor = net => trees[net] || (trees[net] = sampleTree(NETWORKS[net].sample));
+// The tree on screen. Reassigned when the network is switched.
+let { stars, arrivals } = treeFor(network);
 
 const bg = $('#bg'), sky = $('#sky'), bctx = bg.getContext('2d'), ctx = sky.getContext('2d');
 const labelEl = $('#label'), sheet = $('#sheet'), cat = $('#cat');
@@ -86,7 +115,7 @@ function target() {
   const x1 = (!m && composing) ? W - sheet.offsetWidth : W;
   const y1 = (m && composing) ? H - sheet.offsetHeight : H;
   const mt = m ? (composing ? 62 : 250) : Math.max(124, H * 0.17);
-  const mb = m ? (composing ? 26 : 128) : Math.max(120, H * 0.17);
+  const mb = m ? (composing ? 26 : 156) : Math.max(140, H * 0.18);
   const availH = Math.max(120, y1 - mt - mb), availW = Math.max(160, x1 - x0 - 72);
   const k = Math.cos(PHI) + 0.42 * Math.sin(PHI);
   const hc = Math.min(availH / k, availW / 0.95);
@@ -285,24 +314,50 @@ sky.addEventListener('pointerleave', () => { if (!dragging) { hover = null; sky.
 function select(slot, turn) {
   selected = slot;
   if (slot !== null && turn) turnTo(slot);
-  try { history.replaceState(null, '', slot === null ? location.pathname + location.search : '#star-' + (slot + 1)); } catch (err) { }
+  try { history.replaceState(null, '', pageUrl(slot === null ? '' : '#star-' + (slot + 1))); } catch (err) { }
 }
 
 function row(e) {
   const li = document.createElement('li'), b = document.createElement('button');
   b.className = 'row'; b.type = 'button';
   const n = document.createElement('span'); n.className = 'no'; n.textContent = no(e.slot);
-  const body = document.createElement('span');
   const g = document.createElement('span'); g.className = 'g'; g.textContent = e.msg;
-  const a = document.createElement('span'); a.className = 'a'; a.textContent = e.slot === mine ? 'Your wallet' : short(e.addr);
-  body.append(g, a); b.append(n, body);
+  b.append(n, g);
   b.addEventListener('click', () => { closeCat(); select(e.slot, true); });
-  li.append(b); return li;
+  // The address sits beside the button, not inside it, so it can be a real link to the explorer.
+  const a = document.createElement('a'); a.className = 'addr';
+  a.textContent = e.slot === mine ? 'Your wallet' : short(e.addr);
+  a.href = explorer(e.addr); a.target = '_blank'; a.rel = 'noopener noreferrer';
+  a.title = 'View this account on Stellar Expert (opens in a new tab)';
+  li.append(b, a); return li;
 }
 
 function refresh() {
   $('#n-charted').textContent = stars.size.toLocaleString('en-US');
   $('#latest').replaceChildren(...arrivals.slice(-3).reverse().map(row));
+}
+
+// Everything on the page that names or depends on the network.
+function showNetwork() {
+  document.querySelectorAll('.net-opt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.net === network)));
+  $('#s-fee').textContent = NETWORKS[network].fee;
+  $('#open').textContent = mine !== null ? 'Find your star' : 'Chart your star';
+}
+
+// Switches to the other network's tree. Ignored while a star is being charted.
+function setNetwork(next) {
+  if (!NETWORKS[next] || next === network || step === 'sending') return;
+  closeSheet(); closeCat();
+  trees[network].mine = mine;
+  network = next;
+  const tree = treeFor(network);
+  stars = tree.stars; arrivals = tree.arrivals; mine = tree.mine;
+  hover = null; selected = null; chosen = null; labelKey = '';
+  try { localStorage.setItem(NETWORK_KEY, network); } catch (err) { }
+  try { history.replaceState(null, '', pageUrl('')); } catch (err) { }
+  showNetwork(); refresh();
+  // Tell the wallet kit too, if its code has already been loaded.
+  if (walletModule) walletModule.then(w => w.setNetwork(network)).catch(() => { });
 }
 
 function nights() {
@@ -363,7 +418,7 @@ function setStep(s) {
 let walletModule = null, address = null, attempt = 0;
 function loadWallet() {
   if (!walletModule) {
-    walletModule = import('./wallet.js').then(w => { w.onAddressChange(setAddress); return w; });
+    walletModule = import('./wallet.js').then(w => { w.setNetwork(network); w.onAddressChange(setAddress); return w; });
     walletModule.catch(() => { walletModule = null; });
   }
   return walletModule;
@@ -418,14 +473,23 @@ $('#sign').addEventListener('click', async () => {
   const thisAttempt = ++attempt;
   $('#sign-err').textContent = '';
   setStep('sending');
-  $('#status').textContent = address ? 'Checking your wallet' : 'Waiting for your wallet';
+  $('#status').textContent = 'Checking your wallet';
   $('#cancel-connect').hidden = false;
 
-  let addr, problem = '';
+  let addr = null, problem = '', dismissed = false;
   try {
     const w = await loadWallet().catch(() => { throw new Error('The wallet code couldn’t load. Check your connection and try again.'); });
-    addr = await w.connect();
-    if (!addr) throw new Error('No address came back from the wallet.');
+    addr = await w.currentAddress();
+    if (!addr) {
+      // Nobody connected yet: show our picker, then ask the chosen wallet for its address.
+      const choice = await pickWallet(w.listWallets());
+      if (!choice) dismissed = true;
+      else {
+        if (thisAttempt === attempt) $('#status').textContent = 'Waiting for ' + choice.name;
+        addr = await w.connectWith(choice.id);
+        if (!addr) throw new Error('No address came back from the wallet.');
+      }
+    }
   } catch (err) {
     const detail = err && typeof err.message === 'string' ? err.message : '';
     problem = detail || 'The wallet didn’t connect. Try again.';
@@ -433,6 +497,7 @@ $('#sign').addEventListener('click', async () => {
   if (addr) setAddress(addr);
   if (thisAttempt !== attempt) return;
   $('#cancel-connect').hidden = true;
+  if (dismissed) { setStep('sign'); return; }
   if (problem) { setStep('sign'); $('#sign-err').textContent = problem; return; }
 
   // Prototype: the wallet connection above is real; the steps below only simulate the ledger.
@@ -466,8 +531,9 @@ window.addEventListener('keydown', e => {
   if (document.body.classList.contains('cataloguing')) closeCat(); else closeSheet();
 });
 window.addEventListener('resize', resize);
+document.querySelectorAll('.net-opt').forEach(b => b.addEventListener('click', () => setNetwork(b.dataset.net)));
 
-resize(); refresh();
+resize(); refresh(); showNetwork();
 $('#nights').textContent = nights();
 const m = /^#star-(\d+)$/.exec(location.hash);
 if (m && stars.has(Number(m[1]) - 1)) { selected = Number(m[1]) - 1; rot = Math.PI / 2 - selected * GA; }

@@ -295,7 +295,7 @@ h1 {
   background: none;
   border: 0;
   border-top: 1px solid var(--hair);
-  padding: 10px 0;
+  padding: 10px 0 0;
   cursor: pointer;
 }
 
@@ -313,12 +313,24 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-.row .a {
-  display: block;
+.addr {
+  display: inline-block;
+  margin: 5px 0 10px 70px;
+  padding-bottom: 2px;
   font: 400 10px/1 var(--mono);
   letter-spacing: .08em;
   color: var(--mute);
-  margin-top: 5px;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.addr::after {
+  content: ' \2197';
+}
+
+.addr:hover {
+  color: var(--cream);
+  border-bottom-color: var(--line);
 }
 
 .row:hover .g {
@@ -370,6 +382,50 @@ h1 {
   letter-spacing: .1em;
   color: var(--mute);
   margin: 12px 0 0;
+}
+
+/* Network switch above the title */
+.net {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.net-opt {
+  font: 500 11px/1 var(--mono);
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--mute);
+  background: none;
+  border: 0;
+  /* Padding widens the tap area; the negative margin keeps the row its original height. */
+  padding: 10px 0;
+  margin: -10px 0;
+  cursor: pointer;
+}
+
+.net-opt:hover {
+  color: var(--cream);
+}
+
+.net-opt[aria-pressed="true"] {
+  color: var(--cream);
+  text-decoration: underline;
+  text-decoration-color: var(--gold);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+
+.net-sep {
+  font: 400 11px/1 var(--mono);
+  color: var(--mute);
+}
+
+.disclaimer {
+  margin-top: 8px;
+  line-height: 1.5;
+  color: var(--dim);
+  opacity: .55;
 }
 
 .label {
@@ -892,4 +948,242 @@ textarea:focus-visible,
 body.composing .latest {
   opacity: 0;
   pointer-events: none;
+}
+
+/* Wallet picker (src/picker.js) */
+.picker {
+  width: min(430px, calc(100% - 28px));
+  max-height: min(96dvh, 800px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  color: var(--cream);
+  border: 1px solid var(--line);
+  background-color: #0B1020;
+  background-image:
+    radial-gradient(circle at 9% 12%, rgba(241, 232, 212, .32) 0 .8px, transparent 1.4px),
+    radial-gradient(circle at 88% 9%, rgba(241, 232, 212, .26) 0 .8px, transparent 1.4px),
+    radial-gradient(circle at 78% 31%, rgba(241, 232, 212, .18) 0 .7px, transparent 1.3px),
+    radial-gradient(circle at 16% 38%, rgba(241, 232, 212, .2) 0 .7px, transparent 1.3px),
+    radial-gradient(circle at 93% 64%, rgba(241, 232, 212, .16) 0 .7px, transparent 1.3px),
+    radial-gradient(circle at 6% 79%, rgba(241, 232, 212, .2) 0 .7px, transparent 1.3px),
+    radial-gradient(circle at 50% 96%, rgba(241, 232, 212, .14) 0 .7px, transparent 1.3px);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(241, 232, 212, .22) transparent;
+}
+
+.picker::backdrop {
+  background: rgba(4, 7, 14, .76);
+}
+
+.picker[open] {
+  animation: picker-in .35s cubic-bezier(.2, .7, .2, 1);
+}
+
+@keyframes picker-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.picker-inner {
+  position: relative;
+  padding: 28px 34px 22px;
+}
+
+.picker-inner::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px solid var(--hair);
+  pointer-events: none;
+}
+
+.picker-x {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+}
+
+.picker-head {
+  text-align: center;
+}
+
+.picker-tree {
+  display: block;
+  width: 88px;
+  height: auto;
+  margin: 0 auto 10px;
+}
+
+.picker-tree .twinkle {
+  animation: twinkle 3.2s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  50% {
+    opacity: .1;
+  }
+}
+
+.picker h2 {
+  font-size: 34px;
+  margin: 11px 0 6px;
+}
+
+.picker .hint-text {
+  margin: 0;
+  font-size: 18px;
+}
+
+.picker-status {
+  font: italic 400 19px/1.4 var(--serif);
+  color: var(--dim);
+  text-align: center;
+  margin: 22px 0 0;
+}
+
+.wallets {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+}
+
+.wallet {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  gap: 16px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  padding: 17px 2px 9px;
+  cursor: pointer;
+}
+
+.wallets li:last-child .wallet {
+  border-bottom: 1px solid var(--hair);
+}
+
+.bauble {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(227, 184, 102, .6);
+  border-radius: 50%;
+  background: rgba(241, 232, 212, .05);
+  font: 500 16px/1 var(--serif);
+  color: var(--gold);
+}
+
+.bauble::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 9px;
+  height: 5px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(227, 184, 102, .6);
+  border-bottom: 0;
+  background: #0B1020;
+}
+
+.bauble::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(227, 184, 102, .6);
+  border-radius: 50%;
+}
+
+.bauble img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.w-name {
+  display: block;
+  font: 500 22px/1.1 var(--serif);
+  color: var(--cream);
+}
+
+.w-sub {
+  display: block;
+  font: 400 10px/1 var(--mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--mute);
+  margin-top: 6px;
+}
+
+.w-state {
+  font: 500 10px/1 var(--mono);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.wallet:hover .w-name {
+  color: var(--gold);
+}
+
+.wallet.absent .bauble,
+.wallet.absent .bauble::before,
+.wallet.absent .bauble::after {
+  border-color: var(--line);
+}
+
+.wallet.absent .bauble img {
+  opacity: .45;
+  filter: grayscale(1);
+}
+
+.wallet.absent .w-name {
+  color: var(--dim);
+}
+
+.wallet.absent .w-state {
+  color: var(--mute);
+}
+
+.picker .fine {
+  text-align: center;
+  margin-top: 14px;
+}
+
+@media (max-width: 760px) {
+  .picker-inner {
+    padding: 28px 22px 22px;
+  }
+
+  .picker h2 {
+    font-size: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .picker[open],
+  .picker-tree .twinkle {
+    animation: none;
+  }
+}
+
+/* Give the tree more room when the screen is tall enough to spare it. */
+@media (min-height: 800px) {
+  .picker-tree {
+    width: 124px;
+  }
 }
