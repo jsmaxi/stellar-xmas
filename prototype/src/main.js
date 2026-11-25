@@ -592,41 +592,50 @@ window.addEventListener('resize', () => {
 document.querySelectorAll('.net-opt').forEach(b => b.addEventListener('click', () => setNetwork(b.dataset.net)));
 
 // --- Music ---
-// On unless the visitor has turned it off. Browsers only allow sound after a click or key press, so "on"
-// at page load means it starts at the visitor's first interaction with the page.
+// On unless the visitor has turned it off. Browsers decide when a page may make sound, usually only after a
+// click, tap or key press on it. So the page asks to start straight away (some browsers allow that after a
+// refresh) and otherwise starts at the visitor's first interaction.
 const MUSIC_DEFAULT_ON = true;
 const MUSIC_KEY = 'arbor-music';
-let musicOn = MUSIC_DEFAULT_ON;
+// Interactions a browser accepts as permission to play. A touch counts when the finger lifts, hence pointerup.
+const GESTURES = ['pointerup', 'touchend', 'click', 'keydown'];
+let musicOn = MUSIC_DEFAULT_ON, listening = false;
 try { const saved = localStorage.getItem(MUSIC_KEY); if (saved) musicOn = saved === 'on'; } catch (err) { }
 const player = createPlayer(showMusic);
 function showMusic() {
-  const button = $('#music');
-  const label = !musicOn ? 'Music is off. Turn it on' : player.title ? 'Now playing: ' + player.title + '. Turn the music off' : 'Music is on. Turn it off';
+  const button = $('#music'), held = musicOn && !player.playing;
+  // Once it is actually playing there is nothing left to wait for.
+  if (player.playing) listen(false);
+  const label = !musicOn ? 'Music is off. Turn it on'
+    : held ? 'Music is on and starts when you click or tap the page'
+      : 'Now playing: ' + player.title + '. Turn the music off';
   button.setAttribute('aria-pressed', String(musicOn));
+  button.classList.toggle('held', held);
   button.setAttribute('aria-label', label);
   button.title = label;
 }
-// The first click or key press anywhere starts the music, except a click on the music button itself.
-function firstGesture(event) {
+function onGesture(event) {
+  // The music button deals with its own clicks.
   if (event.target instanceof Element && event.target.closest('#music')) return;
-  stopWaiting();
   if (musicOn) player.start();
 }
-function stopWaiting() {
-  window.removeEventListener('pointerdown', firstGesture, true);
-  window.removeEventListener('keydown', firstGesture, true);
-}
-if (musicOn) {
-  window.addEventListener('pointerdown', firstGesture, true);
-  window.addEventListener('keydown', firstGesture, true);
+// Keeps trying on every interaction until the music is really playing; one early attempt is not enough.
+function listen(on) {
+  if (on === listening) return;
+  listening = on;
+  for (const type of GESTURES) window[on ? 'addEventListener' : 'removeEventListener'](type, onGesture, true);
 }
 $('#music').addEventListener('click', () => {
+  // On but silent means the browser is still holding the sound back. This click is the permission it needs,
+  // so start playing; switching the music off here would be the opposite of what the visitor expects.
+  if (musicOn && !player.playing) { player.start(); return; }
   musicOn = !musicOn;
   try { localStorage.setItem(MUSIC_KEY, musicOn ? 'on' : 'off'); } catch (err) { }
-  stopWaiting();
+  listen(musicOn);
   if (musicOn) player.start(); else player.stop();
   showMusic();
 });
+if (musicOn) { listen(true); player.start(); }
 showMusic();
 
 resize(); refresh(); showNetwork();

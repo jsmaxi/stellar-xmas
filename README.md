@@ -46,6 +46,24 @@ http://localhost:4173. That serves the source as-is, so the wallet picker is una
 
 <p align="center">. * . + . * . + . * . + . * .</p>
 
+## Contracts
+
+The Soroban contracts live in `contracts/`, as a Cargo workspace rooted at the top-level `Cargo.toml`. They use
+[soroban-sdk](https://crates.io/crates/soroban-sdk) 30, which needs Stellar CLI 30 or newer, Rust 1.91 or newer
+and the `wasm32v1-none` target (`rustup target add wasm32v1-none`).
+
+From the repo root:
+
+```
+cargo test
+stellar contract build
+```
+
+Build with `stellar contract build`, not `cargo build`. The compiled contract lands in
+`target/wasm32v1-none/release/arbor.wasm`.
+
+<p align="center">. * . + . * . + . * . + . * .</p>
+
 ## Contributing
 
 Feel free to contribute by opening a PR or raising an issue.
