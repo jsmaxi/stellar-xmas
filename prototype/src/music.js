@@ -9,19 +9,20 @@
 //   bar     beats in a bar
 //   pickup  beats before the first full bar (0 if the tune starts on the bar)
 //   shift   semitones to move the written notes up, into music-box range
+//   bells   sleigh bells on every 'beat', or only at the start of each 'bar' for a gentler tune
 //   notes   "pitch:beats" separated by spaces. "-" is a rest. "|" marks a bar line and is only there for
 //           checking: every bar must add up.
 
 export const TUNES = [
   {
-    name: 'Jingle Bells', bpm: 184, bar: 4, pickup: 0, shift: 19, notes: `
+    name: 'Jingle Bells', bpm: 204, bar: 4, pickup: 0, shift: 19, bells: 'beat', notes: `
       E4:1 E4:1 E4:2 | E4:1 E4:1 E4:2 | E4:1 G4:1 C4:1.5 D4:.5 | E4:4 |
       F4:1 F4:1 F4:1.5 F4:.5 | F4:1 E4:1 E4:1 E4:.5 E4:.5 | E4:1 D4:1 D4:1 E4:1 | D4:2 G4:2 |
       E4:1 E4:1 E4:2 | E4:1 E4:1 E4:2 | E4:1 G4:1 C4:1.5 D4:.5 | E4:4 |
       F4:1 F4:1 F4:1.5 F4:.5 | F4:1 E4:1 E4:1 E4:.5 E4:.5 | G4:1 G4:1 F4:1 D4:1 | C4:4`,
   },
   {
-    name: 'Silent Night', bpm: 108, bar: 3, pickup: 0, shift: 12, notes: `
+    name: 'Silent Night', bpm: 118, bar: 3, pickup: 0, shift: 12, bells: 'bar', notes: `
       G4:1.5 A4:.5 G4:1 | E4:3 | G4:1.5 A4:.5 G4:1 | E4:3 |
       D5:2 D5:1 | B4:3 | C5:2 C5:1 | G4:3 |
       A4:2 A4:1 | C5:1.5 B4:.5 A4:1 | G4:1.5 A4:.5 G4:1 | E4:3 |
@@ -30,28 +31,28 @@ export const TUNES = [
       C5:1 G4:1 E4:1 | G4:1.5 F4:.5 D4:1 | C4:3 | -:3`,
   },
   {
-    name: 'Deck the Halls', bpm: 152, bar: 4, pickup: 0, shift: 14, notes: `
+    name: 'Deck the Halls', bpm: 170, bar: 4, pickup: 0, shift: 14, bells: 'beat', notes: `
       G4:1.5 F4:.5 E4:1 D4:1 | C4:1 D4:1 E4:1 C4:1 | D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 | C4:1 B3:1 C4:2 |
       G4:1.5 F4:.5 E4:1 D4:1 | C4:1 D4:1 E4:1 C4:1 | D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 | C4:1 B3:1 C4:2 |
       D4:1.5 E4:.5 F4:1 D4:1 | E4:1.5 F4:.5 G4:1 D4:1 | E4:.5 F#4:.5 G4:1 A4:.5 B4:.5 C5:1 | B4:1 A4:1 G4:2 |
       G4:1.5 F4:.5 E4:1 D4:1 | C4:1 D4:1 E4:1 C4:1 | A4:.5 A4:.5 A4:.5 A4:.5 G4:1.5 F4:.5 | E4:1 D4:1 C4:2`,
   },
   {
-    name: 'We Wish You a Merry Christmas', bpm: 156, bar: 3, pickup: 1, shift: 7, notes: `
+    name: 'We Wish You a Merry Christmas', bpm: 174, bar: 3, pickup: 1, shift: 7, bells: 'beat', notes: `
       G4:1 | C5:1 C5:.5 D5:.5 C5:.5 B4:.5 | A4:1 A4:1 A4:1 | D5:1 D5:.5 E5:.5 D5:.5 C5:.5 | B4:1 G4:1 G4:1 |
       E5:1 E5:.5 F5:.5 E5:.5 D5:.5 | C5:1 A4:1 G4:.5 G4:.5 | A4:1 D5:1 B4:1 | C5:2 G4:1 |
       C5:1 C5:1 C5:1 | B4:2 B4:1 | C5:1 B4:1 A4:1 | G4:2 D5:1 |
       E5:1 D5:1 C5:1 | G5:1 G4:1 G4:.5 G4:.5 | A4:1 D5:1 B4:1 | C5:2`,
   },
   {
-    name: 'O Christmas Tree', bpm: 104, bar: 3, pickup: 1, shift: 14, notes: `
+    name: 'O Christmas Tree', bpm: 118, bar: 3, pickup: 1, shift: 14, bells: 'beat', notes: `
       C4:1 | F4:.75 F4:.25 F4:1 G4:1 | A4:.75 A4:.25 A4:1.5 A4:.5 | G4:.5 A4:.5 Bb4:1 E4:1 | G4:1 F4:1 C4:1 |
       F4:.75 F4:.25 F4:1 G4:1 | A4:.75 A4:.25 A4:1.5 A4:.5 | G4:.5 A4:.5 Bb4:1 E4:1 | G4:1 F4:1 -:.5 C5:.5 |
       C5:.5 A4:.5 D5:1.5 C5:.5 | C5:.5 Bb4:.5 Bb4:1.5 Bb4:.5 | Bb4:.5 G4:.5 C5:1.5 Bb4:.5 | Bb4:.5 A4:.5 A4:1 C4:1 |
       F4:.75 F4:.25 F4:1 G4:1 | A4:.75 A4:.25 A4:1.5 A4:.5 | G4:.5 A4:.5 Bb4:1 E4:1 | G4:1 F4:2`,
   },
   {
-    name: 'Joy to the World', bpm: 188, bar: 4, pickup: 0, shift: 14, notes: `
+    name: 'Joy to the World', bpm: 208, bar: 4, pickup: 0, shift: 14, bells: 'beat', notes: `
       C5:2 B4:1.5 A4:.5 | G4:3 F4:1 | E4:2 D4:2 | C4:3 G4:1 |
       A4:3 A4:1 | B4:3 B4:1 | C5:3 C5:1 |
       C5:1 B4:1 A4:1 G4:1 | G4:1.5 F4:.5 E4:1 C5:1 | C5:1 B4:1 A4:1 G4:1 | G4:1.5 F4:.5 E4:1 E4:1 |
@@ -86,20 +87,48 @@ export function parse(tune) {
 
 const hertz = midi => 440 * 2 ** ((midi - 69) / 12);
 
-// One struck tine: a pure tone with two quieter overtones, a sharp attack and a long ring.
+// One struck tine: a pure tone with three quieter overtones (they give it its sparkle), a sharp attack and a ring.
 function strike(ctx, bus, midi, when, level, ring) {
   const envelope = ctx.createGain();
   envelope.gain.setValueAtTime(0.0001, when);
   envelope.gain.exponentialRampToValueAtTime(level, when + 0.006);
   envelope.gain.exponentialRampToValueAtTime(0.0001, when + ring);
   envelope.connect(bus);
-  for (const [multiple, amount] of [[1, 1], [2, 0.26], [3.01, 0.08]]) {
+  for (const [multiple, amount] of [[1, 1], [2, 0.34], [3.01, 0.12], [4.02, 0.05]]) {
     const tone = ctx.createOscillator(), part = ctx.createGain();
     tone.frequency.value = hertz(midi) * multiple;
     part.gain.value = amount;
     tone.connect(part).connect(envelope);
     tone.start(when);
     tone.stop(when + ring + 0.05);
+  }
+}
+
+// Plain noise, shared by every sleigh-bell shake on one audio context.
+const noiseFor = new WeakMap();
+function noise(ctx) {
+  if (!noiseFor.has(ctx)) {
+    const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    noiseFor.set(ctx, buffer);
+  }
+  return noiseFor.get(ctx);
+}
+
+// One shake of sleigh bells: two quick bursts of bright, narrow-band noise.
+function jingle(ctx, bus, when, level) {
+  for (const [delay, amount] of [[0, 1], [0.045, 0.55]]) {
+    const source = ctx.createBufferSource(), band = ctx.createBiquadFilter(), envelope = ctx.createGain();
+    const at = when + delay;
+    source.buffer = noise(ctx);
+    band.type = 'bandpass';
+    band.frequency.value = 7600;
+    band.Q.value = 2.5;
+    envelope.gain.setValueAtTime(0.0001, at);
+    envelope.gain.exponentialRampToValueAtTime(level * amount, at + 0.004);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, at + 0.11);
+    source.connect(band).connect(envelope).connect(bus);
+    source.start(at, Math.random() * 0.5, 0.15);
   }
 }
 
@@ -136,9 +165,16 @@ export function scheduleTune(ctx, output, tune, start, times = 2) {
     for (const note of notes) {
       if (note.midi === null) continue;
       const when = start + pass * length + note.at * beat;
-      strike(ctx, bus, note.midi, when, 0.5, 2.2);
+      strike(ctx, bus, note.midi, when, 0.5, 1.9);
       // The first note of each bar is doubled an octave lower, softly, to give the tune a floor.
-      if (note.barStart) strike(ctx, bus, note.midi - 12, when, 0.22, 2.8);
+      if (note.barStart) strike(ctx, bus, note.midi - 12, when, 0.22, 2.6);
+    }
+    // Sleigh bells keep time underneath, a little stronger at the start of each bar.
+    const beats = Math.round(length / beat);
+    for (let b = 0; b < beats; b++) {
+      const inBar = b - tune.pickup, downbeat = inBar >= 0 && inBar % tune.bar === 0;
+      if (tune.bells === 'bar' ? !downbeat : tune.bells !== 'beat') continue;
+      jingle(ctx, bus, start + pass * length + b * beat, downbeat ? (tune.bells === 'bar' ? 0.05 : 0.1) : 0.06);
     }
   }
   return { bus, end: start + times * length };
@@ -160,7 +196,7 @@ export function createPlayer(onChange = () => { }) {
     onChange();
     // Wake up a second before this tune ends to line up the next one after a short pause.
     const end = current.end;
-    timer = setTimeout(() => playNext(end + 1.8), Math.max(0, (end - ctx.currentTime - 1) * 1000));
+    timer = setTimeout(() => playNext(end + 1.3), Math.max(0, (end - ctx.currentTime - 1) * 1000));
   }
 
   // Browsers keep an audio context suspended until the visitor has interacted with the page.

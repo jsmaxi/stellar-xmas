@@ -581,6 +581,14 @@ window.addEventListener('keydown', e => {
   if (document.body.classList.contains('cataloguing')) closeCat(); else closeSheet();
 });
 window.addEventListener('resize', resize);
+// While the window is being resized, panels jump to their new resting place instead of sliding there.
+// Otherwise a closed panel sweeps across the corner when the layout switches between phone and desktop.
+let resizeTimer = 0;
+window.addEventListener('resize', () => {
+  document.body.classList.add('resizing');
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => document.body.classList.remove('resizing'), 250);
+});
 document.querySelectorAll('.net-opt').forEach(b => b.addEventListener('click', () => setNetwork(b.dataset.net)));
 
 // --- Music ---

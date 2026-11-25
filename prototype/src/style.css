@@ -1301,3 +1301,9 @@ body.composing .latest {
     order: 3;
   }
 }
+
+/* See the resize handler in main.js. */
+body.resizing .sheet,
+body.resizing .cat {
+  transition: none;
+}
