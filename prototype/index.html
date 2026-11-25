@@ -91,14 +91,18 @@
             <path class="slash" d="M4 3.5l16 17" />
           </svg>
         </button>
-        <button class="link" id="connect">Connect wallet</button>
-        <a class="addr" id="my-addr" target="_blank" rel="noopener noreferrer"
-          title="View your account on Stellar Expert (opens in a new tab)" hidden></a>
-        <button class="link" id="top-disconnect" hidden>Disconnect</button>
+        <span class="wallet-ctl">
+          <button class="link" id="connect">Connect wallet</button>
+          <a class="addr" id="my-addr" target="_blank" rel="noopener noreferrer"
+            title="View your account on Stellar Expert (opens in a new tab)" hidden></a>
+          <button class="link" id="top-disconnect" hidden>Disconnect</button>
+        </span>
       </span>
       <p class="err" id="connect-err" role="alert"></p>
-      <span class="stat"><b id="n-charted">0</b> / 1,000 charted</span>
-      <span class="stat" id="nights"></span>
+      <span class="stat-line">
+        <span class="stat"><b id="n-charted">0</b> / 1,000 charted</span>
+        <span class="stat" id="nights"></span>
+      </span>
       <span class="seg" role="group" aria-label="View">
         <button id="v-atlas" aria-pressed="true">Atlas</button>
         <button id="v-cat" aria-pressed="false">Catalogue</button>
@@ -126,6 +130,22 @@
 
   <p class="foot">Prototype: sample data, nothing is sent · Independent, not affiliated with the Stellar Development Foundation</p>
 
+  <div class="empty-tree" id="empty-tree" hidden>
+    <span class="eyebrow">No stars yet</span>
+    <p>Be the first to chart one.</p>
+  </div>
+
+  <div class="card" id="card" role="group" aria-label="Selected star">
+    <div class="card-head"><span class="no" id="card-no"></span><button class="x" id="card-close">Close</button></div>
+    <p class="g" id="card-msg"></p>
+    <p class="card-meta">
+      <a class="addr" id="card-addr" target="_blank" rel="noopener noreferrer"
+        title="View this account on Stellar Expert (opens in a new tab)"></a>
+      <span id="card-date"></span>
+    </p>
+    <div class="card-actions"><button class="link" id="card-copy">Copy link</button></div>
+  </div>
+
   <div class="label" id="label" aria-hidden="true">
     <div class="no"></div>
     <div class="g"></div>
@@ -143,7 +163,7 @@
 
     <section class="pane" data-pane="write">
       <label class="eyebrow" for="msg">Your greeting</label>
-      <textarea id="msg" rows="3" placeholder="Warm wishes"></textarea>
+      <textarea id="msg" rows="3" placeholder="Warm wishes" enterkeyhint="next"></textarea>
       <div class="meta"><span id="bytes">0 / 140 bytes</span><span>Public and permanent</span></div>
       <p class="err" id="err" role="alert"></p>
       <fieldset class="tints">

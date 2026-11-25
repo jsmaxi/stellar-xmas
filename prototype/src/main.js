@@ -2,7 +2,7 @@ import { check } from './moderation.js';
 import { createPlayer } from './music.js';
 import { pickWallet } from './picker.js';
 
-const N = 1000, LIMIT = 140, GA = Math.PI * (3 - Math.sqrt(5)), PHI = 0.24, TAU = Math.PI * 2;
+const N = 1000, MIN = 3, LIMIT = 140, GA = Math.PI * (3 - Math.sqrt(5)), PHI = 0.24, TAU = Math.PI * 2;
 const TINTS = [{ name: 'Amber', rgb: '227,184,102' }, { name: 'Ivory', rgb: '241,232,212' }, { name: 'Frost', rgb: '169,196,232' }];
 const POOL = [
   'Merry Christmas from Lisbon', 'Peace and low fees to all', 'Happy holidays, builders', 'God jul från Stockholm',
@@ -39,8 +39,11 @@ let network = startingNetwork();
 const short = a => a.slice(0, 4) + '…' + a.slice(-4);
 // Account page on the Stellar Expert explorer, for the network being viewed.
 const explorer = addr => 'https://stellar.expert/explorer/' + NETWORKS[network].explorer + '/account/' + encodeURIComponent(addr);
-// This page's address with the network in it, so a shared star link opens the right tree.
-const pageUrl = hash => location.pathname + '?network=' + network + (hash || '');
+// This page's address for the network being viewed and, optionally, one star. The star is in the address
+// proper, not after a "#", so that a server can see it and build a preview for shared links later.
+const pageUrl = (slot = null) => location.pathname + '?network=' + network + (slot === null ? '' : '&star=' + (slot + 1));
+// The greeting as it will be stored: line breaks and runs of spaces become single spaces.
+const greeting = () => $('#msg').value.replace(/\s+/g, ' ').trim();
 const no = slot => 'No. ' + (slot + 1);
 const bytes = s => new TextEncoder().encode(s).length;
 
@@ -62,24 +65,47 @@ function sampleTree({ seed, count }) {
   for (let i = N - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1));[order[i], order[j]] = [order[j], order[i]]; }
   for (let k = 0; k < count; k++) {
     const r = rnd();
-    const e = { slot: order[k], msg: POOL[Math.floor(rnd() * POOL.length)], addr: fakeAddr(), tint: r < 0.3 ? 0 : r < 0.8 ? 1 : 2, mag: 0.75 + Math.pow(rnd(), 2.2) * 1.1 };
+    const e = { slot: order[k], msg: POOL[Math.floor(rnd() * POOL.length)], addr: fakeAddr(), tint: r < 0.3 ? 0 : r < 0.8 ? 1 : 2, mag: 0.75 + Math.pow(rnd(), 2.2) * 1.1, at: Date.now() - (count - k) * 47 * 60000 };
     stars.set(e.slot, e); arrivals.push(e);
   }
   return { stars, arrivals };
 }
 const trees = {};
-const treeFor = net => trees[net] || (trees[net] = sampleTree(NETWORKS[net].sample));
+// Preview aid while the tree is sample data: ?sample=0 shows an empty tree, ?sample=1000 a full one.
+const sampleParam = new URLSearchParams(location.search).get('sample');
+const sampleCount = net => sampleParam === null || !Number.isFinite(Number(sampleParam))
+  ? NETWORKS[net].sample.count : Math.max(0, Math.min(N, Math.floor(Number(sampleParam))));
+const treeFor = net => trees[net] || (trees[net] = sampleTree({ seed: NETWORKS[net].sample.seed, count: sampleCount(net) }));
 // The tree on screen. Reassigned when the network is switched.
 let { stars, arrivals } = treeFor(network);
 
 const bg = $('#bg'), sky = $('#sky'), bctx = bg.getContext('2d'), ctx = sky.getContext('2d');
 const labelEl = $('#label'), sheet = $('#sheet'), cat = $('#cat'), topEl = $('#top'), ctaEl = $('.cta');
+const cardEl = $('#card'), emptyEl = $('#empty-tree');
 let W = 0, H = 0, DPR = 1;
 const view = { cx: 0, top: 0, hc: 0, ready: false };
 const sx = new Float32Array(N), sy = new Float32Array(N), sz = new Float32Array(N);
 let rot = 0.6, vel = 0, rotGoal = null, dragging = false;
 let hover = null, selected = null, chosen = null, step = null, mine = null, labelKey = '';
-const christmas = (() => { const d = new Date(); return d.getMonth() === 11 && d.getDate() >= 25; })();
+let cardKey = '', emptyShown = false, burst = null;
+
+// --- Season ---
+// The top star lights on Christmas Day, at the visitor's own midnight, and then stays lit. Charting closes
+// when 6 January is over in UTC, which is the instant the contract will enforce.
+const SEASON = 2026;
+const LIT_FROM = new Date(SEASON, 11, 25).getTime(), CLOSES_AT = Date.UTC(SEASON + 1, 0, 7);
+// Preview aid: ?date=2026-12-26 shows the page as it will look on that day.
+const pretend = Date.parse(new URLSearchParams(location.search).get('date') || '');
+const today = () => Number.isFinite(pretend) ? pretend : Date.now();
+let christmas = false, closed = false;
+function showSeason() {
+  christmas = today() >= LIT_FROM; closed = today() >= CLOSES_AT;
+  const n = Math.ceil((LIT_FROM - today()) / 864e5);
+  $('#nights').textContent = closed ? 'Christmas ' + SEASON + ' · charting has closed'
+    : christmas ? 'Merry Christmas · open until 6 Jan'
+      : n + (n === 1 ? ' night' : ' nights') + ' to Christmas';
+  showWallet();
+}
 
 function resize() {
   W = window.innerWidth; H = window.innerHeight; DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -139,6 +165,10 @@ function draw(time) {
   const scale = 1.12 * Math.max(0.62, Math.min(1.3, hc / 560));
   const placing = step === 'place';
 
+  const bare = stars.size === 0 && step === null;
+  if (bare !== emptyShown) { emptyShown = bare; emptyEl.hidden = !bare; }
+  if (bare) emptyEl.style.transform = 'translate(' + Math.round(cx) + 'px,' + Math.round(top + hc * 0.5) + 'px) translate(-50%, -50%)';
+
   // A soft glow behind the tree and a pool of light on the ground give it depth.
   const baseY = top + hc * cp, midY = top + hc * 0.56;
   const glow = ctx.createRadialGradient(cx, midY, 0, cx, midY, hc * 0.74);
@@ -195,7 +225,7 @@ function draw(time) {
   if (capY > 30 && !panelOpen) {
     ctx.font = '500 11px "IBM Plex Mono", monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(168,160,140,0.9)';
-    ctx.fillText(christmas ? 'S T E L L A   P R I M A' : 'L I G H T S   O N   2 5   D E C', cx, capY);
+    ctx.fillText(closed ? 'C H R I S T M A S   ' + String(SEASON).split('').join(' ') : christmas ? 'M E R R Y   C H R I S T M A S' : 'L I G H T S   O N   2 5   D E C', cx, capY);
     ctx.textAlign = 'start';
   }
 
@@ -209,7 +239,8 @@ function draw(time) {
   ctx.fillStyle = '#F1E8D4';
   for (let i = 0; i < N; i++) {
     if (stars.has(i)) continue;
-    ctx.globalAlpha = placing ? 0.2 + 0.45 * sz[i] : 0.05 + 0.17 * sz[i];
+    // With no stars yet the free places are drawn brighter, so the tree's shape still reads.
+    ctx.globalAlpha = placing ? 0.2 + 0.45 * sz[i] : stars.size ? 0.05 + 0.17 * sz[i] : 0.12 + 0.3 * sz[i];
     ctx.beginPath(); ctx.arc(sx[i], sy[i], placing ? 1.3 * scale : 0.95 * scale, 0, TAU); ctx.fill();
   }
 
@@ -228,17 +259,30 @@ function draw(time) {
       ctx.beginPath(); ctx.moveTo(sx[i] - f, sy[i]); ctx.lineTo(sx[i] + f, sy[i]); ctx.moveTo(sx[i], sy[i] - f); ctx.lineTo(sx[i], sy[i] + f); ctx.stroke();
     }
   }
-  // Faint reflections of the lowest, nearest stars on the ground.
-  for (const e of stars.values()) {
-    const i = e.slot, z = sz[i], low = (T[i] - 0.7) / 0.3;
-    if (low <= 0 || z < 0.5 || placing) continue;
-    const r = (0.9 + e.mag * 1.15) * (0.42 + 0.9 * z) * scale;
-    const groundY = baseY + (sy[i] - top - T[i] * hc * cp);
-    ctx.fillStyle = 'rgb(' + TINTS[e.tint].rgb + ')';
-    ctx.globalAlpha = 0.13 * low * z;
-    ctx.beginPath(); ctx.ellipse(sx[i], groundY + (1 - T[i]) * hc * cp * 0.55, r * 0.8, r * 2.4, 0, 0, TAU); ctx.fill();
-  }
   ctx.globalAlpha = 1;
+
+  // A newly charted star arrives with a flash, two widening rings and a ring of rays.
+  if (burst && (time - burst.at > 2.2 || !stars.has(burst.slot))) burst = null;
+  if (burst && !still) {
+    const age = time - burst.at, bx = sx[burst.slot], by = sy[burst.slot];
+    const out = 1 - Math.pow(1 - Math.min(1, age / 1.5), 3);
+    ctx.strokeStyle = '#E3B866'; ctx.lineWidth = 1.2;
+    for (const delay of [0, 0.28]) {
+      const p = (age - delay) / 1.5;
+      if (p <= 0 || p >= 1) continue;
+      ctx.globalAlpha = (1 - p) * 0.85;
+      ctx.beginPath(); ctx.arc(bx, by, 7 + p * 74, 0, TAU); ctx.stroke();
+    }
+    ctx.globalAlpha = Math.max(0, 1 - age / 1.5);
+    for (let k = 0; k < 12; k++) {
+      const a = k * TAU / 12 + 0.26, r1 = 12 + out * 26, r2 = r1 + 8 + out * 20;
+      ctx.beginPath(); ctx.moveTo(bx + Math.cos(a) * r1, by + Math.sin(a) * r1); ctx.lineTo(bx + Math.cos(a) * r2, by + Math.sin(a) * r2); ctx.stroke();
+    }
+    const flash = Math.max(0, 1 - age / 0.8);
+    ctx.globalAlpha = flash; ctx.fillStyle = '#FFF6DC';
+    ctx.beginPath(); ctx.arc(bx, by, 3 + flash * 11, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
 
   if (mine !== null) { ctx.strokeStyle = 'rgba(227,184,102,0.75)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sx[mine], sy[mine], 7 * scale, 0, TAU); ctx.stroke(); }
 
@@ -247,10 +291,32 @@ function draw(time) {
     ctx.strokeStyle = 'rgba(241,232,212,0.6)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(sx[hover], sy[hover], 9, 0, TAU); ctx.stroke();
   }
-  const focus = drafting ? chosen : (hover !== null ? hover : selected);
-  if (focus === null) { setLabel(null); return; }
+  // A clicked star gets a card. Whatever the pointer is over, or the draft being placed, gets a lighter label.
+  const carded = !drafting && (step === null || step === 'done') && selected !== null && stars.has(selected) ? selected : null;
+  const labelled = drafting ? chosen : (hover !== null && hover !== carded ? hover : null);
 
-  const fx = sx[focus], fy = sy[focus];
+  setCard(carded);
+  if (carded !== null) {
+    const fx = sx[carded], fy = sy[carded];
+    ctx.strokeStyle = '#E3B866'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(fx, fy, 11, 0, TAU); ctx.stroke();
+    let spot = beside(cardEl, fx, fy, cx, 300), lineX, lineY;
+    if (spot.room >= 210) {
+      lineX = spot.x; lineY = spot.y + 10;
+    } else {
+      // No room beside the star (a phone): centre the card and put it under or over the star instead.
+      cardEl.style.maxWidth = Math.min(320, W - 48) + 'px';
+      const w = cardEl.offsetWidth, h = cardEl.offsetHeight, under = fy < H * 0.5;
+      spot = { left: (W - w) / 2, y: under ? fy + 28 : fy - h - 28 };
+      lineX = Math.max(spot.left + 14, Math.min(spot.left + w - 14, fx)); lineY = under ? spot.y : spot.y + h;
+    }
+    ctx.strokeStyle = 'rgba(227,184,102,0.7)';
+    ctx.beginPath(); ctx.moveTo(fx, fy + (lineY > fy ? 11 : -11)); ctx.lineTo(lineX, lineY); ctx.stroke();
+    cardEl.style.transform = 'translate(' + Math.round(spot.left) + 'px,' + Math.round(spot.y) + 'px)';
+  }
+
+  if (labelled === null) { setLabel(null); return; }
+  const fx = sx[labelled], fy = sy[labelled];
   if (drafting) {
     ctx.fillStyle = 'rgb(' + TINTS[tint()].rgb + ')';
     ctx.beginPath(); ctx.arc(fx, fy, 3 * scale, 0, TAU); ctx.fill();
@@ -258,26 +324,47 @@ function draw(time) {
   const ring = drafting && !still ? 11 + 2.5 * Math.sin(time * 3) : 11;
   ctx.strokeStyle = '#E3B866'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.arc(fx, fy, ring, 0, TAU); ctx.stroke();
+  const spot = beside(labelEl, fx, fy, cx, 280);
+  ctx.strokeStyle = 'rgba(227,184,102,0.7)';
+  ctx.beginPath(); ctx.moveTo(fx + (spot.flip ? -8 : 8), fy - 7); ctx.lineTo(spot.x, spot.y + 8); ctx.stroke();
+  setLabel(labelled, drafting, spot.x, spot.y, spot.flip, spot.w);
+}
 
-  // Room for the label on each side, stopping at an open panel so the label is never hidden behind one.
+// Where a label or card sits beside a point on the tree: on the roomier side, stopping at an open panel so it is
+// never hidden behind one. `room` is the width available on the chosen side.
+function beside(el, fx, fy, cx, widest) {
   const wide = W > 760, body = document.body.classList;
   const edgeL = wide && body.contains('cataloguing') ? cat.offsetWidth : 0;
   const edgeR = wide && body.contains('composing') ? W - sheet.offsetWidth : W;
   const roomR = edgeR - 30 - (fx + 44), roomL = fx - 44 - 30 - edgeL;
   let flip = fx < cx;
   if ((flip ? roomL : roomR) < 220) flip = roomL > roomR;
-  labelEl.style.maxWidth = Math.max(120, Math.min(280, flip ? roomL : roomR)) + 'px';
-  const lw = labelEl.offsetWidth;
-  const lx = fx + (flip ? -44 : 44);
-  const ly = Math.max(34, Math.min(H - labelEl.offsetHeight - 34, fy - 46));
-  ctx.strokeStyle = 'rgba(227,184,102,0.7)';
-  ctx.beginPath(); ctx.moveTo(fx + (flip ? -8 : 8), fy - 7); ctx.lineTo(lx, ly + 8); ctx.stroke();
-  setLabel(focus, drafting, lx, ly, flip, lw);
+  const room = flip ? roomL : roomR;
+  el.style.maxWidth = Math.max(120, Math.min(widest, room)) + 'px';
+  const w = el.offsetWidth, x = fx + (flip ? -44 : 44);
+  const y = Math.max(34, Math.min(H - el.offsetHeight - 34, fy - 46));
+  return { flip, room, w, x, y, left: flip ? x - w : x };
+}
+
+// Fills the card for a star, or hides it when given null.
+function setCard(slot) {
+  if (slot === null) { if (cardKey) { cardEl.classList.remove('on'); cardKey = ''; } return; }
+  const key = network + '|' + slot + '|' + (slot === mine);
+  if (key === cardKey) return;
+  cardKey = key;
+  const e = stars.get(slot);
+  $('#card-no').textContent = no(slot) + (slot === mine ? ' · your star' : '');
+  $('#card-msg').textContent = e.msg;
+  $('#card-addr').textContent = short(e.addr);
+  $('#card-addr').href = explorer(e.addr);
+  $('#card-date').textContent = 'Charted ' + new Date(e.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  $('#card-copy').textContent = 'Copy link';
+  cardEl.classList.add('on');
 }
 
 function setLabel(slot, drafting, lx, ly, flip, lw) {
   if (slot === null) { labelEl.classList.remove('on'); labelKey = ''; return; }
-  const draft = $('#msg').value.trim();
+  const draft = greeting();
   const key = slot + '|' + (drafting ? 'd' + draft : 's');
   if (key !== labelKey) {
     labelKey = key;
@@ -356,7 +443,7 @@ sky.addEventListener('pointerleave', () => { if (!dragging) { hover = null; sky.
 function select(slot, turn) {
   selected = slot;
   if (slot !== null && turn) turnTo(slot);
-  try { history.replaceState(null, '', pageUrl(slot === null ? '' : '#star-' + (slot + 1))); } catch (err) { }
+  try { history.replaceState(null, '', pageUrl(slot)); } catch (err) { }
 }
 
 function row(e) {
@@ -377,6 +464,7 @@ function row(e) {
 function refresh() {
   $('#n-charted').textContent = stars.size.toLocaleString('en-US');
   $('#latest').replaceChildren(...arrivals.slice(-3).reverse().map(row));
+  $('.latest').hidden = arrivals.length === 0;
 }
 
 // --- Latest ledger, shown on the frame's top edge ---
@@ -412,19 +500,10 @@ function setNetwork(next) {
   stars = tree.stars; arrivals = tree.arrivals; mine = findMine();
   hover = null; selected = null; chosen = null; labelKey = '';
   try { localStorage.setItem(NETWORK_KEY, network); } catch (err) { }
-  try { history.replaceState(null, '', pageUrl('')); } catch (err) { }
+  try { history.replaceState(null, '', pageUrl()); } catch (err) { }
   showNetwork(); refresh();
   // Tell the wallet kit too, if its code has already been loaded.
   if (walletModule) walletModule.then(w => w.setNetwork(network)).catch(() => { });
-}
-
-function nights() {
-  const now = new Date(), y = now.getFullYear();
-  let x = new Date(y, 11, 25);
-  if (christmas) return 'Merry Christmas';
-  if (now > x) x = new Date(y + 1, 11, 25);
-  const n = Math.ceil((x - now) / 864e5);
-  return n + (n === 1 ? ' night' : ' nights') + ' to Christmas';
 }
 
 function buildCat() {
@@ -464,7 +543,7 @@ function setStep(s) {
   document.querySelectorAll('#steps li').forEach((li, i) => { li.classList.toggle('on', i === at); li.classList.toggle('done', i < at); });
   if (s === 'place') { if (chosen === null) chosen = suggest(); showPlace(); }
   if (s === 'sign') {
-    $('#s-msg').textContent = $('#msg').value.trim();
+    $('#s-msg').textContent = greeting();
     $('#s-place').textContent = no(chosen) + ', ' + where(chosen);
     $('#s-tint').textContent = TINTS[tint()].name;
     // Fetch the wallet code in the background so it is ready by the time "sign" is pressed.
@@ -499,7 +578,10 @@ function showWallet() {
   $('#s-wallet').textContent = address ? short(address) : 'Connects when you sign';
   $('#disconnect').hidden = !address;
   $('#sign').textContent = address ? 'Sign and chart' : 'Connect and sign';
-  $('#open').textContent = mine !== null ? 'Find your star' : 'Chart your star';
+  // The main button: find your own star if you have one; otherwise chart one, unless that is no longer possible.
+  const full = stars.size >= N, open = $('#open');
+  open.textContent = mine !== null ? 'Find your star' : closed ? 'Charting has closed' : full ? 'The tree is full' : 'Chart your star';
+  open.disabled = mine === null && (closed || full);
 }
 function setAddress(a) {
   const before = mine;
@@ -531,6 +613,7 @@ const walletError = err => (err && typeof err.message === 'string' && err.messag
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 function openSheet() {
   if (mine !== null) { select(mine, true); return; }
+  if (closed || stars.size >= N) return;
   closeCat(); select(null, false);
   document.body.classList.add('composing'); sheet.inert = false;
   setStep('write'); $('#msg').focus({ preventScroll: true });
@@ -546,8 +629,9 @@ function closeSheet() {
   step = null;
 }
 function validate() {
-  const v = $('#msg').value.trim(), err = $('#err');
+  const v = greeting(), err = $('#err');
   if (!v) { err.textContent = 'Write a greeting first.'; return false; }
+  if (bytes(v) < MIN) { err.textContent = 'That is only ' + bytes(v) + (bytes(v) === 1 ? ' byte' : ' bytes') + '. Write at least ' + MIN + '.'; return false; }
   if (bytes(v) > LIMIT) { err.textContent = 'That is ' + bytes(v) + ' bytes. Shorten it to ' + LIMIT + ' or fewer.'; return false; }
   const issue = check(v);
   if (issue) { err.textContent = issue.message; return false; }
@@ -561,11 +645,19 @@ $('#v-cat').addEventListener('click', openCat);
 $('#v-atlas').addEventListener('click', closeCat);
 $('#cat-close').addEventListener('click', closeCat);
 $('#search').addEventListener('input', buildCat);
+// A greeting is one line. Enter moves on to the next step, and pasted line breaks become spaces.
+$('#msg').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  $('#to-place').click();
+});
 $('#msg').addEventListener('input', () => {
-  const b = bytes($('#msg').value.trim()), el = $('#bytes');
+  const box = $('#msg');
+  if (/[\r\n\t]/.test(box.value)) box.value = box.value.replace(/[\r\n\t]+/g, ' ');
+  const b = bytes(greeting()), el = $('#bytes');
   el.textContent = b + ' / ' + LIMIT + ' bytes'; el.classList.toggle('over', b > LIMIT);
   // Flag unwelcome content as it is typed, not only when "continue" is pressed.
-  const issue = check($('#msg').value.trim());
+  const issue = check(greeting());
   $('#err').textContent = issue ? issue.message : '';
   $('#msg').classList.toggle('flagged', !!issue);
 });
@@ -596,9 +688,11 @@ $('#sign').addEventListener('click', async () => {
   await wait(1200);
   $('#status').textContent = 'Charting your star';
   await wait(1500);
-  const e = { slot: chosen, msg: $('#msg').value.trim(), addr, tint: tint(), mag: 1.45 };
+  const e = { slot: chosen, msg: greeting(), addr, tint: tint(), mag: 1.45, at: Date.now() };
   stars.set(e.slot, e); arrivals.push(e); mine = e.slot;
   refresh(); select(mine, false);
+  burst = { slot: mine, at: performance.now() / 1000 };
+  player.chime();
   $('#done-text').textContent = no(mine) + ', in ' + where(mine) + ', now carries your greeting.';
   showWallet();
   setStep('done');
@@ -627,9 +721,17 @@ $('#copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link copied'; }
   catch (err) { b.textContent = 'Couldn’t copy. Copy the address bar instead'; }
 });
+$('#card-close').addEventListener('click', () => select(null, false));
+$('#card-copy').addEventListener('click', async () => {
+  const b = $('#card-copy');
+  try { await navigator.clipboard.writeText(location.origin + pageUrl(selected)); b.textContent = 'Link copied'; }
+  catch (err) { b.textContent = 'Couldn’t copy. Copy the address bar instead'; }
+});
 window.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (document.body.classList.contains('cataloguing')) closeCat(); else closeSheet();
+  if (document.body.classList.contains('cataloguing')) closeCat();
+  else if (document.body.classList.contains('composing')) closeSheet();
+  else select(null, false);
 });
 window.addEventListener('resize', resize);
 // While the window is being resized, panels jump to their new resting place instead of sliding there.
@@ -694,7 +796,9 @@ resize(); refresh(); showNetwork();
 try {
   if (localStorage.getItem(WALLET_KEY)) setTimeout(() => { loadWallet().then(w => w.currentAddress()).then(setAddress).catch(() => { }); }, 0);
 } catch (err) { }
-$('#nights').textContent = nights();
-const m = /^#star-(\d+)$/.exec(location.hash);
-if (m && stars.has(Number(m[1]) - 1)) { selected = Number(m[1]) - 1; rot = Math.PI / 2 - selected * GA; }
+showSeason();
+setInterval(showSeason, 60000);
+// A shared link opens on its star. Older links carried the star after a "#"; those still work.
+const linked = Number(new URLSearchParams(location.search).get('star') || (/^#star-(\d+)$/.exec(location.hash) || [])[1]) - 1;
+if (stars.has(linked)) { selected = linked; rot = Math.PI / 2 - selected * GA; }
 requestAnimationFrame(frame);

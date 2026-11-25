@@ -229,6 +229,11 @@ export function createPlayer(onChange = () => { }) {
       setTimeout(() => { old.disconnect(); if (!wanted) ctx.suspend(); }, 400);
       onChange();
     },
+    /** A short rising flourish for the moment a star is charted. Silent unless the music is playing. */
+    chime() {
+      if (!playing) return;
+      [84, 88, 91, 96].forEach((midi, i) => strike(ctx, output, midi, ctx.currentTime + 0.05 + i * 0.09, 0.45, 2.4));
+    },
     get playing() { return playing; },
     get title() { return title; },
   };
