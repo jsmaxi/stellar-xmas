@@ -14,6 +14,7 @@ on:
       - contracts/**/Cargo.toml
       - rust-toolchain.toml
       - tools/audit-shipped.mjs
+      - tools/audit-shipped-crates.mjs
       - .github/workflows/audit.yml
   pull_request:
     paths:
@@ -25,6 +26,7 @@ on:
       - contracts/**/Cargo.toml
       - rust-toolchain.toml
       - tools/audit-shipped.mjs
+      - tools/audit-shipped-crates.mjs
       - .github/workflows/audit.yml
   schedule:
     - cron: "17 6 * * 1"
@@ -56,11 +58,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
       # rust-toolchain.toml selects the Rust version; rustup installs it on first use.
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       # Until Cargo.lock is committed this audits the newest versions cargo would pick, not a fixed set.
       - name: Make sure there is a lock file
         run: test -f Cargo.lock || cargo generate-lockfile
+      # Fails only for advisories in crates the contract build uses, not the test simulator. See the script for why.
       - name: Audit Rust dependencies
-        run: cargo audit
+        run: node tools/audit-shipped-crates.mjs
