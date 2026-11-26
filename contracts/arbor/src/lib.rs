@@ -15,7 +15,9 @@
 //!
 //! How the tree works, in one breath: you pick a free place, write a short greeting, choose how your star
 //! glows, and sign. The star hangs there for good. Nobody can take it down, tidy it up or swap the tree for a
-//! plastic one: there is no admin, no owner and no upgrade switch. Not even for the elf who deployed it.
+//! plastic one: there is no admin, no owner and no upgrade switch. Not even for the gardener who planted it,
+//! whose only privilege is the star at the very top, hung on planting day. Everybody else is welcome from
+//! 1 December until the end of 6 January.
 
 #![no_std]
 use soroban_sdk::{
@@ -34,8 +36,14 @@ const SHORTEST: u32 = 3;
 const LONGEST: u32 = 140;
 /// Starlight comes in three flavours: 0 amber, 1 ivory, 2 frost.
 const GLOWS: u32 = 3;
+/// The instant 1 December 2026 begins, in UTC. No stars before then, the one at the top excepted.
+const FIRST_CALL: u64 = 1_796_083_200;
 /// The instant 6 January 2027 ends, in UTC. After that the elves go home and the tree is a keepsake.
 const LAST_CALL: u64 = 1_799_280_000;
+/// The very top of the tree. It belongs to whoever planted it.
+const THE_TOP: u32 = 0;
+/// What the star at the top says, to everybody. (The elf proofreads this one too. Fair is fair.)
+const FROM_THE_TOP: &str = "Merry Christmas and a happy New Year to one and all";
 /// The most stars `stars` will hand over, or `water` will water, in one go. Any more and the sack rips.
 const ARMFUL: u32 = 25;
 /// About one day of ledgers, at one every five seconds.
@@ -71,6 +79,7 @@ pub struct Rules {
     pub shortest: u32,
     pub longest: u32,
     pub glows: u32,
+    pub first_call: u64,
     pub last_call: u64,
 }
 
@@ -87,6 +96,10 @@ pub enum Shelf {
 }
 
 /// Announced every time a star goes up, so anyone listening to the chain can hear the tree grow.
+///
+/// It says everything the star says. Somebody who kept every twinkle could draw the whole tree again from
+/// those alone, without asking the contract for anything: who, where, what colour and what words. (When is
+/// stamped on every announcement by the ledger itself.)
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Twinkle {
@@ -94,6 +107,7 @@ pub struct Twinkle {
     pub author: Address,
     pub place: u32,
     pub glow: u32,
+    pub greeting: String,
 }
 
 /// What you get instead of a star when something is off. Everybody knows what coal in the stocking means.
@@ -113,11 +127,13 @@ pub enum Coal {
     TooChatty = 5,
     /// Starlight comes in 0, 1 or 2. Nobody stocks that colour.
     UnknownGlow = 6,
-    /// Not one tidy line of real text: broken bytes, control characters, direction tricks or stray spaces.
+    /// Not one tidy line of real text: broken bytes, control or invisible characters, direction tricks,
+    /// stray or fancy spaces, a pile-up of accents, or nothing to see at all.
     Scribble = 7,
     /// A word from the naughty list. Santa reads everything, and so does this contract.
     Naughty = 8,
-    /// Links and email addresses. This is a tree, not a noticeboard.
+    /// Links, email addresses and Stellar addresses. This is a tree, not a noticeboard. (No need to sign
+    /// your star, either: your address is on it already.)
     NoAdverts = 9,
     /// That looks like a Stellar secret key. Never, ever hang one of those in public.
     KeepYourSecrets = 10,
@@ -125,6 +141,8 @@ pub enum Coal {
     TreeIsFull = 11,
     /// It is after 6 January. The tree stays, but no new stars go up.
     SeasonIsOver = 12,
+    /// It is not December yet. The elves are still untangling the lights.
+    TooEarly = 13,
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -136,12 +154,27 @@ pub struct ArborStellaris;
 
 #[contractimpl]
 impl ArborStellaris {
+    /// Plants the tree. Runs once, when the contract is deployed, and never again.
+    ///
+    /// `gardener` is whoever is doing the planting: the very account that deploys the contract, and it has
+    /// to sign. (Name anybody else and the planting fails, so nobody is made gardener behind their back.)
+    /// Their star goes on the very top (place 0) with a greeting for everybody, so the crown is never up
+    /// for grabs. It is the one star that may go up before December. Planting gives the gardener no powers
+    /// at all: from here on they are one more elf with one star, like everyone else.
+    pub fn __constructor(env: Env, gardener: Address) -> Result<(), Coal> {
+        gardener.require_auth();
+        let greeting = String::from_str(&env, FROM_THE_TOP);
+        proofread(&greeting)?;
+        hang(&env, gardener, THE_TOP, 0, greeting)?;
+        Ok(())
+    }
+
     /// Hang a star on the tree.
     ///
     /// `author` signs for it, `place` is the branch (0 to 999), `glow` the starlight (0 amber, 1 ivory,
     /// 2 frost) and `greeting` one tidy line of 3 to 140 bytes.
     ///
-    /// Returns how many stars are on the tree now, yours included. So the very first elf gets a 1.
+    /// Returns how many stars are on the tree now, yours included.
     pub fn chart(
         env: Env,
         author: Address,
@@ -152,7 +185,11 @@ impl ArborStellaris {
         // No hanging stars in somebody else's name.
         author.require_auth();
 
-        if env.ledger().timestamp() >= LAST_CALL {
+        let now = env.ledger().timestamp();
+        if now < FIRST_CALL {
+            return Err(Coal::TooEarly);
+        }
+        if now >= LAST_CALL {
             return Err(Coal::SeasonIsOver);
         }
         if place >= BRANCHES {
@@ -163,48 +200,7 @@ impl ArborStellaris {
         }
         proofread(&greeting)?;
 
-        let shelf = env.storage().persistent();
-        let already_up: u32 = env.storage().instance().get(&Shelf::HowMany).unwrap_or(0);
-        if already_up >= BRANCHES {
-            return Err(Coal::TreeIsFull);
-        }
-        if shelf.has(&Shelf::StarOf(author.clone())) {
-            return Err(Coal::OneStarEach);
-        }
-        if shelf.has(&Shelf::Star(place)) {
-            return Err(Coal::BranchTaken);
-        }
-
-        // Up it goes.
-        let star = Star {
-            place,
-            author: author.clone(),
-            greeting,
-            glow,
-            charted_at: env.ledger().timestamp(),
-        };
-        shelf.set(&Shelf::Star(place), &star);
-        shelf.set(&Shelf::StarOf(author.clone()), &place);
-        env.storage()
-            .instance()
-            .set(&Shelf::HowMany, &(already_up + 1));
-
-        // Make sure the star is paid up for a season. On the main network a new star already is, so this
-        // adds nothing to the bill; on the test network, where things dry out within a week, it saves a
-        // lot of watering. The tree itself is not topped up here: that bill can be a big one, and it would
-        // land on whoever happened to come by next. Keeping the tree alive is what `water` is for.
-        let a_season = A_SEASON_OF_LEDGERS.min(env.storage().max_ttl());
-        shelf.extend_ttl(&Shelf::Star(place), a_season, a_season);
-        shelf.extend_ttl(&Shelf::StarOf(author.clone()), a_season, a_season);
-
-        Twinkle {
-            author,
-            place,
-            glow,
-        }
-        .publish(&env);
-
-        Ok(already_up + 1)
+        hang(&env, author, place, glow, greeting)
     }
 
     /// The star on one branch, or nothing if the branch is bare.
@@ -236,9 +232,9 @@ impl ArborStellaris {
         env.storage().instance().get(&Shelf::HowMany).unwrap_or(0)
     }
 
-    /// Whether new stars can still go up: before the end of 6 January, and with a branch to spare.
+    /// Whether new stars can go up right now: from 1 December to the end of 6 January, with a branch to spare.
     pub fn is_open(env: Env) -> bool {
-        env.ledger().timestamp() < LAST_CALL && Self::count(env) < BRANCHES
+        (FIRST_CALL..LAST_CALL).contains(&env.ledger().timestamp()) && Self::count(env) < BRANCHES
     }
 
     /// The house rules.
@@ -248,6 +244,7 @@ impl ArborStellaris {
             shortest: SHORTEST,
             longest: LONGEST,
             glows: GLOWS,
+            first_call: FIRST_CALL,
             last_call: LAST_CALL,
         }
     }
@@ -280,6 +277,53 @@ impl ArborStellaris {
         }
         watered
     }
+}
+
+/// Puts a star on the tree, once it is settled that it may go up. `chart` and the planting both end here.
+fn hang(env: &Env, author: Address, place: u32, glow: u32, greeting: String) -> Result<u32, Coal> {
+    let shelf = env.storage().persistent();
+    let already_up: u32 = env.storage().instance().get(&Shelf::HowMany).unwrap_or(0);
+    if already_up >= BRANCHES {
+        return Err(Coal::TreeIsFull);
+    }
+    if shelf.has(&Shelf::StarOf(author.clone())) {
+        return Err(Coal::OneStarEach);
+    }
+    if shelf.has(&Shelf::Star(place)) {
+        return Err(Coal::BranchTaken);
+    }
+
+    // Up it goes.
+    let star = Star {
+        place,
+        author: author.clone(),
+        greeting: greeting.clone(),
+        glow,
+        charted_at: env.ledger().timestamp(),
+    };
+    shelf.set(&Shelf::Star(place), &star);
+    shelf.set(&Shelf::StarOf(author.clone()), &place);
+    env.storage()
+        .instance()
+        .set(&Shelf::HowMany, &(already_up + 1));
+
+    // Make sure the star is paid up for a season. On the main network a new star already is, so this
+    // adds nothing to the bill; on the test network, where things dry out within a week, it saves a
+    // lot of watering. The tree itself is not topped up here: that bill can be a big one, and it would
+    // land on whoever happened to come by next. Keeping the tree alive is what `water` is for.
+    let a_season = A_SEASON_OF_LEDGERS.min(env.storage().max_ttl());
+    shelf.extend_ttl(&Shelf::Star(place), a_season, a_season);
+    shelf.extend_ttl(&Shelf::StarOf(author.clone()), a_season, a_season);
+
+    Twinkle {
+        author,
+        place,
+        glow,
+        greeting,
+    }
+    .publish(env);
+
+    Ok(already_up + 1)
 }
 
 /// Where a run of branches stops: no more than an armful, and never past the bottom of the tree.
@@ -393,37 +437,66 @@ const LINK_BAIT: &[&[u8]] = &[b"http://", b"https://", b"www.", b"t.me/"];
 /// Reads a greeting and either waves it through or hands back the right lump of coal.
 fn proofread(greeting: &String) -> Result<(), Coal> {
     let length = greeting.len();
-    if length < SHORTEST {
-        return Err(Coal::TooQuiet);
-    }
     if length > LONGEST {
         return Err(Coal::TooChatty);
     }
-
     // Copy the greeting out of the ledger's keeping so the elf can hold it up to the light.
     let mut paper = [0u8; LONGEST as usize];
     let ink = &mut paper[..length as usize];
     greeting.copy_into_slice(ink);
+    read_closely(ink)
+}
+
+/// The reading itself, once the greeting is on the elf's desk as plain bytes.
+fn read_closely(ink: &[u8]) -> Result<(), Coal> {
+    if ink.len() < SHORTEST as usize {
+        return Err(Coal::TooQuiet);
+    }
+    if ink.len() > LONGEST as usize {
+        return Err(Coal::TooChatty);
+    }
 
     // Real writing only: bytes that do not spell text are a scribble.
     let text = core::str::from_utf8(ink).map_err(|_| Coal::Scribble)?;
 
-    // One tidy line. No control characters (that includes line breaks), nothing that flips the direction
-    // of the text to disguise it, no space at either end and no two spaces in a row.
+    // One tidy line, written in ink everybody can see. No control characters (that includes line breaks),
+    // nothing invisible, nothing that flips the direction of the text to disguise it, no space but the
+    // plain one, none of those at either end and no two in a row.
     let mut before = ' ';
+    let mut hushed_in_a_row = 0;
+    let mut anything_to_see = false;
     for letter in text.chars() {
-        let sneaky = matches!(letter, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
-        if letter.is_control() || sneaky || (letter == ' ' && before == ' ') {
+        if is_a_flag_tag(letter) {
+            // The little invisible letters that spell out which flag a 🏴 is (Wales, Scotland, England).
+            // Welcome there, and nowhere else.
+            if before != '🏴' && !is_a_flag_tag(before) {
+                return Err(Coal::Scribble);
+            }
+        } else if is_hushed(letter) {
+            // Accents and emoji glue are fine in moderation. A tower of them is not.
+            hushed_in_a_row += 1;
+            if hushed_in_a_row > 3 {
+                return Err(Coal::Scribble);
+            }
+            // It leaves no mark, so it does not count as what came "before" the next letter either.
+            continue;
+        } else if letter.is_control()
+            || is_invisible_ink(letter)
+            || (letter == ' ' && before == ' ')
+        {
             return Err(Coal::Scribble);
+        } else {
+            hushed_in_a_row = 0;
+            anything_to_see |= letter != ' ';
         }
         before = letter;
     }
-    if before == ' ' {
+    if before == ' ' || !anything_to_see {
         return Err(Coal::Scribble);
     }
 
-    if has_a_secret_key(ink) {
-        return Err(Coal::KeepYourSecrets);
+    if let Some(coal) = key_or_address(ink) {
+        return Err(coal);
     }
 
     let mut small = [0u8; LONGEST as usize];
@@ -441,24 +514,55 @@ fn proofread(greeting: &String) -> Result<(), Coal> {
     Ok(())
 }
 
-/// A Stellar secret key is exactly 56 characters from A-Z and 2-7, starting with S, standing on its own.
-fn has_a_secret_key(ink: &[u8]) -> bool {
-    let mut run = 0;
-    let mut starts_with_s = false;
-    for &byte in ink {
-        if byte.is_ascii_uppercase() || (b'2'..=b'7').contains(&byte) {
-            if run == 0 {
-                starts_with_s = byte == b'S';
-            }
-            run += 1;
-        } else {
-            if run == 56 && starts_with_s {
-                return true;
-            }
-            run = 0;
+/// Characters that take up no room, or look like nothing, or like a space that is not the plain one. They
+/// are how a rude word gets split in two without anybody seeing the join, and how a star ends up blank.
+/// Also here: characters with no agreed meaning at all, which every screen draws differently.
+fn is_invisible_ink(letter: char) -> bool {
+    matches!(
+        letter,
+        // Spaces in disguise, and hyphens and joiners that do not show.
+        '\u{A0}' | '\u{AD}' | '\u{61C}' | '\u{1680}' | '\u{2000}'..='\u{200B}'
+        // Direction marks and overrides, line and paragraph breaks, invisible operators.
+        | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202F}' | '\u{205F}'..='\u{206F}'
+        // Letters that are deliberately blank.
+        | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}' | '\u{180B}'..='\u{180F}'
+        | '\u{2800}' | '\u{3000}' | '\u{3164}' | '\u{FFA0}'
+        // Byte-order marks, annotation marks and other things that belong to machines.
+        | '\u{FEFF}' | '\u{FFF0}'..='\u{FFFC}' | '\u{1D173}'..='\u{1D17A}'
+        // Invisible tags and selectors that are not part of a flag.
+        | '\u{E0000}'..='\u{E001F}' | '\u{E0080}'..='\u{E0FFF}'
+        // Private-use characters: no agreed meaning, so anything could be hiding there.
+        | '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{10FFFF}'
+    )
+}
+
+/// Characters that are allowed but make no mark of their own: accents that sit on the letter before them,
+/// and the glue and selectors that emoji and some scripts need. The elf lets them through and then reads
+/// the greeting as if they were not there, so they cannot be used to hide a word from the list.
+fn is_hushed(letter: char) -> bool {
+    matches!(letter, '\u{300}'..='\u{36F}' | '\u{200C}' | '\u{200D}' | '\u{FE00}'..='\u{FE0F}')
+}
+
+/// The invisible letters that follow a 🏴 to say which flag it is.
+fn is_a_flag_tag(letter: char) -> bool {
+    matches!(letter, '\u{E0020}'..='\u{E007F}')
+}
+
+/// Looks for Stellar keys and addresses. They are runs of exactly 56 characters from A-Z and 2-7 (69 for
+/// the long kind of address), standing on their own, and they start in a telling way: S for a secret key,
+/// G, C or M for an address, then one of A to D. So "HOHOHO" twenty-eight times over is still just laughing.
+fn key_or_address(ink: &[u8]) -> Option<Coal> {
+    let mut found = None;
+    for run in ink.split(|byte| !(byte.is_ascii_uppercase() || (b'2'..=b'7').contains(byte))) {
+        let telling = matches!(run.get(1), Some(b'A'..=b'D'));
+        match (run.len(), run.first()) {
+            // A secret key is the worst thing to find, so it wins over anything else in the greeting.
+            (56, Some(b'S')) if telling => return Some(Coal::KeepYourSecrets),
+            (56, Some(b'G' | b'C')) | (69, Some(b'M')) if telling => found = Some(Coal::NoAdverts),
+            _ => {}
         }
     }
-    run == 56 && starts_with_s
+    found
 }
 
 /// Links, things shaped like web addresses, and email addresses. `small` is the greeting in lower case.
@@ -545,7 +649,9 @@ fn has_naughty_words(text: &str) -> bool {
     // room than the greeting did, because every letter is read as something the same size or smaller.
     let mut plain = [0u8; LONGEST as usize];
     let mut written = 0;
-    let mut letters = text.chars();
+    let mut letters = text
+        .chars()
+        .filter(|letter| !is_hushed(*letter) && !is_a_flag_tag(*letter));
     while let Some(letter) = letters.next() {
         let next_is_a_letter = letters
             .clone()

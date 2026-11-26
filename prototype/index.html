@@ -128,11 +128,43 @@
     <button class="btn" id="open">Chart your star</button>
   </div>
 
-  <p class="foot">Prototype: sample data, nothing is sent · Independent, not affiliated with the Stellar Development Foundation</p>
+  <p class="foot"><button class="link" id="notice-open">About and terms</button> · <span id="foot-mode">Rehearsal: sample stars, nothing is sent · </span>Independent, not affiliated with the Stellar Development Foundation</p>
+
+  <dialog class="picker notice" id="notice" aria-labelledby="notice-h">
+    <div class="picker-inner">
+      <button class="x picker-x" id="notice-close">Close</button>
+      <span class="eyebrow">Before you chart</span>
+      <h2 id="notice-h">About this tree</h2>
+      <dl class="notice-list">
+        <dt>Greetings are public and permanent</dt>
+        <dd>A charted greeting is written to the Stellar network together with your wallet address. Afterwards
+          nobody can edit or remove it: not you, not us, not anyone. Leave out anything personal, about yourself
+          or about someone else.</dd>
+        <dt>This page may decline to show a greeting</dt>
+        <dd>It checks greetings before they are sent, and it can hide one later. A hidden greeting is still on
+          the network, where anyone can read it.</dd>
+        <dt>Charting costs a network fee</dt>
+        <dd>You see the fee before you sign. It goes to the network, not to this site, and it can't be
+          refunded.</dd>
+        <dt>This is an experiment</dt>
+        <dd>The contract and this site are open source, have not been audited, and come with no warranty of any
+          kind. Use them at your own risk.</dd>
+        <dt>What this site keeps</dt>
+        <dd>No account, no cookies, no tracking. Your browser remembers your settings, your wallet connection
+          and an unfinished greeting, on this device only. The page reads from public Stellar servers, loads its
+          fonts from Google, and talks to the wallet you choose.</dd>
+        <dt>Something wrong?</dt>
+        <dd>To report a greeting or a problem, <a href="https://github.com/jsmaxi/stellar-xmas/issues"
+            target="_blank" rel="noopener noreferrer">open an issue on GitHub</a>.</dd>
+      </dl>
+      <p class="fine">By using this site you agree to the above. Independent, not affiliated with the Stellar
+        Development Foundation.</p>
+    </div>
+  </dialog>
 
   <div class="empty-tree" id="empty-tree" hidden>
-    <span class="eyebrow">No stars yet</span>
-    <p>Be the first to chart one.</p>
+    <span class="eyebrow" id="empty-title">No stars yet</span>
+    <p id="empty-text">Be the first to chart one.</p>
   </div>
 
   <div class="card" id="card" role="group" aria-label="Selected star">
@@ -182,6 +214,7 @@
       <span class="eyebrow">Its place on the tree</span>
       <p class="place" id="place-no"></p>
       <p class="hint-text" id="place-where"></p>
+      <p class="err" id="place-err" role="alert"></p>
       <button class="link" id="reroll">Pick another for me</button>
       <div class="actions">
         <button class="btn ghost" data-go="write">Back</button>
@@ -205,7 +238,7 @@
         </div>
         <div>
           <dt>Network fee</dt>
-          <dd id="s-fee">About 0.06 test XLM</dd>
+          <dd id="s-fee"></dd>
         </div>
         <div>
           <dt>Wallet</dt>
@@ -213,13 +246,14 @@
               hidden>Disconnect</button></dd>
         </div>
       </dl>
-      <p class="fine">One star per wallet. Greetings are public and can't be edited or removed.</p>
+      <p class="fine">One star per wallet. Greetings are public and can't be edited or removed. By charting you
+        agree to <button class="link" id="notice-open-sign">the terms</button>.</p>
       <p class="err" id="sign-err" role="alert"></p>
       <div class="actions">
         <button class="btn ghost" data-go="place">Back</button>
         <button class="btn" id="sign">Connect and sign</button>
       </div>
-      <p class="fine">Prototype: your wallet connects for real, but nothing is signed or sent yet.</p>
+      <p class="fine" id="s-note"></p>
     </section>
 
     <section class="pane" data-pane="sending">

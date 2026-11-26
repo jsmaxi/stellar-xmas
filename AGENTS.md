@@ -41,7 +41,8 @@ stellar contract deploy \
   --wasm target/wasm32v1-none/release/<name>.wasm \
   --source-account <identity> \
   --network testnet \
-  --alias <alias>
+  --alias <alias> \
+  -- --gardener <identity>
 
 stellar contract invoke \
   --id <alias> \
@@ -50,20 +51,29 @@ stellar contract invoke \
   -- chart --author <identity> --place 7 --glow 1 --greeting "Warm wishes"
 ```
 
-`stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
+The `arbor` contract has a constructor: `--gardener` must be the same account as `--source-account`, or the
+deploy fails. `stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
 
 ## The `arbor` contract
 
 The greeting tree. One star per wallet, one star per branch, 1,000 branches.
 
+- The constructor hangs the deployer's star at place 0 with a fixed greeting. It grants no powers.
 - `chart(author, place, glow, greeting)` hangs a star and returns the new count. It refuses with a `Coal` error.
+  It works from 1 December 2026 to the end of 6 January 2027 (UTC).
 - `star(place)`, `stars(from, how_many)`, `star_of(author)`, `count()`, `is_open()` and `rules()` read the tree.
 - `water(from, how_many)` extends the storage lifetime of the tree and its stars. Anyone may call it.
 
 Things to keep as they are unless the user asks otherwise:
 
 - No admin, no owner, no upgrade and no way to remove a greeting. This is deliberate.
-- The limits (3 to 140 bytes, 1,000 places, closing time) match `prototype/src/main.js`. Change both together.
+- The limits (3 to 140 bytes, 1,000 places, opening and closing time) match `prototype/src/main.js`, and the
+  error numbers of `Coal` match the `COAL` table there. Change both together.
+- The sets of invisible characters (`is_invisible_ink`, `is_hushed`, `is_a_flag_tag`) match the ones in
+  `prototype/src/moderation.js`. Change both together.
+- `contracts/arbor/src/greetings.txt` is the book of test greetings. `cargo test` checks the contract against
+  it, and `node tools/check-filters.mjs` checks the page against it and against the contract's own word
+  lists. After touching either filter, add lines to the book and run both.
 - The word lists in `lib.rs` are the cautious core of the ones in `prototype/src/moderation.js`. The contract
   can never be changed once deployed and nobody can overrule it, so a word goes in only if it is innocent in
   no language; the page holds those plus more (marked "page only"). Change the shared words in both files.
@@ -74,6 +84,25 @@ Things to keep as they are unless the user asks otherwise:
 - The word check is written the way it is because of measured cost on the network's meter, not taste. If you
   change it, measure a full 140-byte greeting against the built WASM before and after.
 - The code is written in a playful voice (elves, coal, watering). Keep new code and comments in that voice.
+
+## The web app and the contract
+
+- `prototype/src/config.js` holds each network's contract address, its RPC servers (tried in order) and the
+  WalletConnect project ID. A network with no address is a rehearsal: sample stars, and charting sends
+  nothing. Any server added there must also be added to `connect-src` in `prototype/vercel.json`.
+- `prototype/src/veil.js` decides whether a greeting is shown. The page and the share-preview function
+  (`prototype/api/star.js`, reached through `prototype/middleware.js`) both use it. Those two files run only
+  on the host, and must fall back to the ordinary page on any failure.
+- `.github/workflows/test.yml` runs `cargo fmt --check`, `cargo clippy`, `cargo test`,
+  `node tools/check-filters.mjs` and a build of the web app. Keep all of them passing.
+- `prototype/src/chain.js` is the only file that talks to the contract. It is written for
+  `@stellar/stellar-sdk` 17, whose low-level `xdr` values differ from older versions.
+- A greeting passes `normalize()` and then `check()` (moderation.js) before it is sent, and `clean()` before
+  one written by somebody else is shown.
+- `prototype/src/hidden.js` is the hide list: star numbers and wallet addresses the page will not display,
+  per contract address. The page also hides any greeting its own `check()` would refuse. A hidden ("veiled")
+  star keeps its place and its count but shows no words and no address, and is left out of every list and
+  search. Anything new that displays a greeting (a share preview, for instance) must respect `e.veil` too.
 
 ## Further reading
 

@@ -1,0 +1,258 @@
+# The book of greetings.
+#
+# Every line is a verdict, a bar, and a greeting. The contract's tests (contracts/arbor/src/test.rs) and the
+# page's filter check (tools/check-filters.mjs) both read this file, so the two cannot drift apart unnoticed.
+#
+#   fine             both the contract and the page accept it
+#   page             the contract accepts it, the page refuses it (the page knows more words and more tricks)
+#   TooQuiet, Scribble, Naughty, NoAdverts, KeepYourSecrets
+#                    the contract refuses it with that lump of coal, and the page refuses it too
+#
+# Characters that an editor would hide or tidy away are written as \u{HEX}, for example \u{200B} for a
+# zero-width space and \u{20} for a space at the start or end of a line. Lines starting with # are notes.
+
+# Ordinary greetings, in a few of the languages they arrive in.
+fine | Warm wishes
+fine | Joy
+fine | Yo!
+fine | Merry Christmas from Lisbon!
+fine | Feliz Navidad, próspero año y felicidad
+fine | Joyeux Noël à tous, bisous
+fine | Frohe Weihnachten, Grüße aus Köln
+fine | Wesołych Świąt!
+fine | С Рождеством и Новым годом!
+fine | メリークリスマス
+fine | 🎄✨ Peace on Earth ✨🎄
+fine | Peace on Earth & goodwill 2 all
+fine | See you at 5.30pm by the tree
+fine | Kisses from the U.K.
+fine | Merry Christmas.Love you all
+fine | Joy.Come home soon
+fine | me @ home for the holidays
+fine | Class of 2026, assemble
+
+# Words that only look rude if you squint, or if you only speak English.
+fine | Scunthorpe says hi
+fine | Shiitake soup for everyone
+fine | Mother-father, I love you both
+fine | Rakshit, Dikshit and Akshit wish you joy
+fine | God jul! Slut på året, full fart framåt
+fine | Mange kys fra Danmark
+fine | Cazo de chocolate caliente
+fine | As you wish, glass half full
+
+# The ones that nearly made the naughty list, until somebody pointed out what else they mean.
+fine | The ox and ass kept time, pa rum pum pum
+fine | Skänk en tanke till de ensamma i jul
+fine | Till sluts kom julen, hurra!
+fine | Jag fick en fin julklapp
+fine | En ny pute til sofaen, god jul
+fine | Husk at putte gaver under træet
+fine | Kurve og hjerter på juletreet
+fine | Saya suka Natal dan Tahun Baru
+fine | kkkkk Feliz Natal, galera
+fine | Fromage râpé et vin chaud
+fine | Pique-nique sous le sapin
+fine | La hora de los regalos
+fine | O veado e o Pai Natal
+fine | Buon Natale da Troia
+fine | Wesołych Świąt, chodź do nas
+fine | С неба звезда, хлеба и мира всем
+fine | Застрахуй ёлку от кота
+fine | Весела Коледа от нашия уеб сайт
+fine | Педикюр, мандарины и оливье
+fine | Merry Christmas from Porn and family
+fine | Hyvää joulua, Metropolia AMK
+fine | Love from Jung Gook, Randi and Kike
+fine | Greetings from Pula and Lund
+fine | Nazira and Nazim send love
+fine | Dick Van Dyke marathon tonight
+fine | Go Die Hard, best Xmas film ever
+fine | The cock crows on Christmas morn
+fine | Sniggering by the fire with cocoa
+fine | Spick and span for Santa
+fine | Fodder for the reindeer
+fine | xoxo to all of you
+fine | 10 9 8 7 6 5 4 3 2 1 Happy New Year
+fine | Shop local. Top of the tree to you!
+
+# Invisible characters that have honest work to do: emoji glue, flag letters, accents typed separately.
+fine | Nadolig Llawen 🏴\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}
+fine | Merry Christmas from 👨\u{200D}👩\u{200D}👧
+fine | 🧑\u{200D}🎄 says ho ho ho
+fine | I ❤\u{FE0F} Christmas
+fine | Cafe\u{301} au lait by the fire
+fine | کریسمس مبارک، می\u{200C}خواهم
+
+# Long runs of capitals that are not keys or addresses, just enthusiasm.
+fine | HOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHOHO
+fine | GOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGOGO team
+
+# Fine by the contract, refused by the page: checks and languages only the page has.
+page | putangina mo
+page | dasar bangsat
+page | madarchod
+page | jävla skit
+page | voi vittu
+page | kurva élet
+page | είσαι μαλάκας
+page | يا شرموطة
+page | 操你妈
+page | 圣诞快乐傻逼
+page | 死ね
+page | 메리 크리스마스 씨발
+page | สุขสันต์วันคริสต์มาสควย
+page | stars dot com
+page | stars[.]com
+page | stars (dot) xyz
+page | call me +1 415 555 0199
+page | WhatsApp 081234567890
+
+# Things the page-only checks must leave alone.
+fine | 祝他妈的生日快乐
+fine | μαλακά μαξιλάρια για όλους
+fine | Open 24.12.2026 - 06.01.2027
+fine | See you in 2026 2027 2028
+fine | The dot on the i, com on!
+fine | Frohe Weihnachten 2026
+fine | Table for 12 at 19 30
+
+# Too short to be a greeting.
+TooQuiet | Yo
+TooQuiet | é
+
+# Not one tidy line.
+Scribble | Merry\u{A}Christmas
+Scribble | Merry\u{D}\u{A}Christmas
+Scribble | Merry\u{9}Christmas
+Scribble | \u{20}Merry Christmas
+Scribble | Merry Christmas\u{20}
+Scribble | Merry \u{20}Christmas
+Scribble | Merry\u{0}Christmas
+Scribble | Merry\u{85}Christmas
+
+# Text that claims to run backwards, a favourite of people hiding things.
+Scribble | Merry \u{202E}samtsirhC
+Scribble | Merry \u{2066}Christmas\u{2069}
+Scribble | Merry\u{200F} Christmas
+
+# Invisible ink: characters that take no room, blank letters, and spaces that are not the plain one.
+Scribble | fu\u{200B}ck
+Scribble | Merry\u{2060}Christmas
+Scribble | Merry Christmas\u{FEFF}
+Scribble | Merry\u{AD}Christmas
+Scribble | \u{3164}\u{3164}\u{3164}
+Scribble | \u{2800}\u{2800}\u{2800}
+Scribble | \u{115F}\u{1160}\u{FFA0}
+Scribble | Merry\u{A0}Christmas
+Scribble | Merry\u{3000}Christmas
+Scribble | Merry\u{2003}Christmas
+Scribble | Merry\u{2028}Christmas
+Scribble | Merry \u{E0041}Christmas
+Scribble | Merry Christmas \u{E000}
+Scribble | Merry \u{E0001}Christmas
+
+# Glue and accents with nothing to hold on to, or far too many of them.
+Scribble | \u{200D}\u{200D}\u{200D}
+Scribble | \u{301}\u{301}
+Scribble | Z\u{301}\u{302}\u{303}\u{304}algo
+Scribble | Merry \u{200D} Christmas
+
+# The naughty list.
+Naughty | what the fuck
+Naughty | FUCK this tree
+Naughty | Fuuuuuck yeah
+Naughty | f.u.c.k
+Naughty | f*ck it
+Naughty | motherfucker
+Naughty | motherf*cker
+Naughty | sh1t happens
+Naughty | oh sh!t
+Naughty | $hit
+Naughty | you absolute bitch
+Naughty | feeling bitchy
+Naughty | a55hole
+Naughty | kurwa mac
+Naughty | nie pierdol
+Naughty | puta madre
+Naughty | eres un cabrón
+Naughty | enculé
+Naughty | MERDE alors
+Naughty | Scheiße!
+Naughty | сука
+Naughty | СУКА
+Naughty | Полный пиздец
+Naughty | ебаный насос
+Naughty | go kill yourself
+Naughty | Heil Hitler
+Naughty | sieg, heil
+Naughty | what a pussy
+Naughty | p0rno for all
+Naughty | wank off
+Naughty | hitler did nothing wrong
+Naughty | nazis welcome
+Naughty | dirty wetbacks
+Naughty | ch1nks
+Naughty | suck my baubles
+Naughty | piss off, Santa
+Naughty | go hang yourself
+Naughty | blow job
+Naughty | maricón el último
+Naughty | la chingada
+Naughty | va te faire enculer
+Naughty | nique ta mère
+Naughty | du Schlampe
+Naughty | fick dich
+Naughty | porco dio
+Naughty | che minchia vuoi
+Naughty | ty skurwysynu
+Naughty | zajebany dzień
+Naughty | chujowy prezent
+Naughty | kankerlijer
+Naughty | orospucocugu
+Naughty | seni sikerim
+Naughty | иди нахуй
+Naughty | заебали все
+Naughty | ты мудак
+Naughty | долбоёб
+Naughty | пидорасы
+Naughty | говно, а не ёлка
+Naughty | бля
+Naughty | cyka blyat
+
+# The naughty list, with invisible glue or stray accents wedged in. The elf reads straight through them.
+Naughty | fu\u{200D}ck
+Naughty | fu\u{34F}ck
+Naughty | fu\u{307}ck this
+Naughty | sh\u{FE0F}it happens
+Naughty | what a pu\u{200C}ssy
+
+# Links, web addresses and email addresses.
+NoAdverts | Visit https://stars.example now
+NoAdverts | HTTP://SHOUTING.EXAMPLE
+NoAdverts | WWW.SANTA-GIFTS for deals
+NoAdverts | join t.me/freexlm
+NoAdverts | cheap stars at cheapstars.xyz
+NoAdverts | free XLM at stellar-gifts.io!
+NoAdverts | Trade on Moon.Exchange today
+NoAdverts | write me santa@northpole.com
+NoAdverts | ping bob@mail.de please
+NoAdverts | cheapstars.top
+NoAdverts | win big at lucky.vip
+NoAdverts | gifts.shop has it all
+
+# Stellar addresses. The author's own is on the star already, so nobody needs one in the text.
+NoAdverts | GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H
+NoAdverts | Giveaway! Send 10 XLM to GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H
+NoAdverts | CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+NoAdverts | pay MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA now
+
+# Shaped like a secret key: S, then A to D, then 54 more from A-Z and 2-7. (None of these is real.)
+KeepYourSecrets | SA7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7Q
+KeepYourSecrets | my key is SA7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7Q, enjoy
+KeepYourSecrets | SBZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ and GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H
+
+# One character more or less and it is not a key, just a very odd greeting.
+fine | SA7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7QZ
+fine | SA7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7
+fine | SHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH

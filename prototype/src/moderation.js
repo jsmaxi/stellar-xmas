@@ -109,8 +109,50 @@ const ANYWHERE = [
 
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' };
 
-// Lower-case, strip accents (so "cabrón" and "enculé" match), and fold look-alike full-width letters.
-const fold = text => text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
+// --- Characters that cannot be seen ---
+// The three sets below are the same as in the contract (is_invisible_ink, is_hushed and is_a_flag_tag in
+// contracts/arbor/src/lib.rs). Change them in both places.
+
+// Refused outright: control characters, characters that take no room or reverse the direction of text, blank
+// "letters", every space other than the plain one, and characters with no agreed meaning. They are how a rude
+// word is split in two without the join showing, and how a greeting ends up looking empty.
+const INVISIBLE = /[\u{0}-\u{1F}\u{7F}-\u{9F}\u{A0}\u{AD}\u{61C}\u{1680}\u{2000}-\u{200B}\u{200E}\u{200F}\u{2028}-\u{202F}\u{205F}-\u{206F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180B}-\u{180F}\u{2800}\u{3000}\u{3164}\u{FFA0}\u{FEFF}\u{FFF0}-\u{FFFC}\u{1D173}-\u{1D17A}\u{E0000}-\u{E001F}\u{E0080}-\u{E0FFF}\u{E000}-\u{F8FF}\u{F0000}-\u{10FFFF}]/gu;
+// Allowed, but they make no mark of their own: accents typed separately from their letter, and the glue and
+// selectors that emoji and some scripts need. Words are read as if these were not there.
+const HUSHED = /[\u{300}-\u{36F}\u{200C}\u{200D}\u{FE00}-\u{FE0F}]/gu;
+const TOO_MANY_HUSHED = /[\u{300}-\u{36F}\u{200C}\u{200D}\u{FE00}-\u{FE0F}]{4,}/u;
+// The invisible letters that follow a black flag to say which flag it is (Wales, Scotland, England). Welcome
+// there and nowhere else.
+const FLAG_OR_STRAY_TAG = /(\u{1F3F4}[\u{E0020}-\u{E007F}]+)|[\u{E0020}-\u{E007F}]/gu;
+const withoutFlags = text => text.replace(FLAG_OR_STRAY_TAG, (match, flag) => flag ? '\u{1F3F4}' : match);
+const STRAY_TAG = /[\u{E0020}-\u{E007F}]/u;
+const UNTIDY_SPACES = /^ | $| {2}/;
+
+/**
+ * A greeting as it is stored: line breaks, tabs and every kind of space become single plain spaces, with none
+ * at either end. The compose box runs what is typed through this before anything else looks at it.
+ */
+export const normalize = text => String(text).replace(/\s+/g, ' ').trim();
+
+/**
+ * A greeting written by somebody else, made safe to show. Greetings charted through this page have already
+ * passed check(), but anyone can talk to the contract directly, and older or stricter rules may differ. So
+ * before a greeting is displayed, whatever cannot be seen is dropped and towers of accents are cut short.
+ */
+export function clean(text) {
+  return String(text)
+    .replace(FLAG_OR_STRAY_TAG, (match, flag) => flag || '')
+    .replace(INVISIBLE, ' ')
+    .replace(/([\u{300}-\u{36F}\u{200C}\u{200D}\u{FE00}-\u{FE0F}]{3})[\u{300}-\u{36F}\u{200C}\u{200D}\u{FE00}-\u{FE0F}]+/gu, '$1')
+    // An accent or a piece of emoji glue with nothing before it to hold on to.
+    .replace(/(^| )[\u{300}-\u{36F}\u{200C}\u{200D}\u{FE00}-\u{FE0F}]+/gu, '$1')
+    .replace(/ +/g, ' ')
+    .trim();
+}
+
+// Lower-case, strip accents (so "cabrón" and "enculé" match), fold look-alike full-width letters, and drop
+// the characters that make no mark of their own.
+const fold = text => text.toLowerCase().normalize('NFKD').replace(HUSHED, '').replace(/[\u{E0020}-\u{E007F}]/gu, '').replace(/ß/g, 'ss');
 // Collapse stretched letters: "fuuuck" and "fuck" both become "fuck".
 const squash = word => word.replace(/(.)\1+/gu, '$1');
 
@@ -147,9 +189,11 @@ function badWord(word) {
     || contains.some(s => squashed.includes(s.squashed));
 }
 
-const SECRET_KEY = /(?:^|[^A-Z2-7])S[A-Z2-7]{55}(?![A-Z2-7])/;
-// Control characters (other than tab and line breaks) and the characters that reverse text direction.
-const HIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F‪-‮⁦-⁩]/;
+// Stellar keys and addresses are exactly 56 characters from A-Z and 2-7 (69 for the long kind of address),
+// standing on their own. They start in a telling way: S for a secret key, G, C or M for an address, then one
+// of A to D. So "HOHOHO" twenty-eight times over is still just laughing. The contract checks the same.
+const SECRET_KEY = /(?:^|[^A-Z2-7])S[A-D][A-Z2-7]{54}(?![A-Z2-7])/;
+const ADDRESS = /(?:^|[^A-Z2-7])(?:[GC][A-D][A-Z2-7]{54}|M[A-D][A-Z2-7]{67})(?![A-Z2-7])/;
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]{2,}/;
 // The endings after "exchange" are the ones spammers register most. The contract knows the same list.
 const ENDINGS = 'com|net|org|io|xyz|gg|ly|cc|ru|cn|uk|app|dev|info|finance|exchange|top|shop|online|site|store|click|icu|cyou|sbs|cfd|vip|bond|buzz';
@@ -165,15 +209,28 @@ const hasPhone = text => (text.match(DIGIT_RUN) || []).some(run => {
   return groups.some(group => group.length >= 3) && !groups.every(group => /^(?:19|20)\d\d$/.test(group));
 });
 
+const UNSEEN = 'That contains characters that can’t be seen. Type the greeting again without pasting.';
+
 /**
  * Returns null when the greeting is fine, or { kind, message } describing the first problem found.
- * kind is one of: 'secret', 'hidden', 'email', 'link', 'phone', 'language'.
+ * kind is one of: 'secret', 'hidden', 'email', 'link', 'address', 'phone', 'language'.
+ *
+ * Pass it the greeting as it will be stored, that is, after normalize(). Given raw text it is as strict as the
+ * contract: a line break, a tab or a space at either end is refused, not quietly fixed.
  */
 export function check(text) {
   if (SECRET_KEY.test(text)) return { kind: 'secret', message: 'That looks like a Stellar secret key. Never share one. Remove it before you go on.' };
-  if (HIDDEN.test(text)) return { kind: 'hidden', message: 'That contains hidden characters. Type the greeting again without pasting.' };
+
+  // Hidden characters, and a greeting with nothing in it that can be seen.
+  const flagless = withoutFlags(text);
+  if (flagless.search(INVISIBLE) >= 0 || STRAY_TAG.test(flagless) || TOO_MANY_HUSHED.test(text)) return { kind: 'hidden', message: UNSEEN };
+  const seen = flagless.replace(HUSHED, '');
+  if (UNTIDY_SPACES.test(seen)) return { kind: 'hidden', message: 'Keep it to one line, with single spaces and none at the start or end.' };
+  if (!seen.trim()) return { kind: 'hidden', message: 'There is nothing to see in that greeting. Write a few words.' };
+
   if (EMAIL.test(text)) return { kind: 'email', message: 'Email addresses can’t go in a greeting. It is public and permanent.' };
   if (LINK.test(text) || SPELLED_LINK.test(text)) return { kind: 'link', message: 'Links and web addresses can’t go in a greeting.' };
+  if (ADDRESS.test(text)) return { kind: 'address', message: 'Stellar addresses can’t go in a greeting. Yours is attached to your star already.' };
   if (hasPhone(text)) return { kind: 'phone', message: 'Phone numbers can’t go in a greeting. It is public and permanent.' };
 
   const folded = fold(text);

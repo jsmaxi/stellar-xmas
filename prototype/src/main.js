@@ -1,4 +1,6 @@
-import { check } from './moderation.js';
+import { check, clean, normalize } from './moderation.js';
+import { CHAIN, planted } from './config.js';
+import { veilOf } from './veil.js';
 import { createPlayer } from './music.js';
 import { pickWallet } from './picker.js';
 
@@ -19,10 +21,11 @@ const $ = s => document.querySelector(s);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // --- Networks ---
-// Each network has its own tree. Until the contract exists, both are filled with sample data.
+// Each network has its own tree. Where the contract is planted (config.js) the stars are read from it. Where
+// it is not, the tree is a rehearsal: filled with sample stars, and charting sends nothing.
 const NETWORKS = {
-  testnet: { explorer: 'testnet', fee: 'About 0.06 test XLM', sample: { seed: 20261225, count: 412 } },
-  mainnet: { explorer: 'public', fee: 'About 0.06 XLM', sample: { seed: 20261224, count: 268 } },
+  testnet: { name: 'Testnet', explorer: 'testnet', sample: { seed: 20261225, count: 412 } },
+  mainnet: { name: 'Mainnet', explorer: 'public', sample: { seed: 20261224, count: 268 } },
 };
 // True only for the networks listed above. A plain NETWORKS[name] lookup would also accept words like
 // "constructor", which every object answers to, and a link carrying one would break the page.
@@ -40,16 +43,16 @@ function startingNetwork() {
 let network = startingNetwork();
 
 const short = a => a.slice(0, 4) + '…' + a.slice(-4);
-// Greetings are written by other people. Control characters, and the ones that reverse the direction of text,
-// are dropped before a greeting is shown, so one can't disguise what it says.
-const tidy = text => String(text).replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]+/g, ' ').trim();
+// Greetings are written by other people, and not all of them through this page. Whatever can't be seen is
+// dropped before a greeting is shown, so one can't disguise what it says. See clean() in moderation.js.
+const tidy = clean;
 // Account page on the Stellar Expert explorer, for the network being viewed.
 const explorer = addr => 'https://stellar.expert/explorer/' + NETWORKS[network].explorer + '/account/' + encodeURIComponent(addr);
 // This page's address for the network being viewed and, optionally, one star. The star is in the address
 // proper, not after a "#", so that a server can see it and build a preview for shared links later.
 const pageUrl = (slot = null) => location.pathname + '?network=' + network + (slot === null ? '' : '&star=' + (slot + 1));
 // The greeting as it will be stored: line breaks and runs of spaces become single spaces.
-const greeting = () => $('#msg').value.replace(/\s+/g, ' ').trim();
+const greeting = () => normalize($('#msg').value);
 const no = slot => 'No. ' + (slot + 1);
 const bytes = s => new TextEncoder().encode(s).length;
 
@@ -84,9 +87,23 @@ const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const sampleParam = LOCAL ? new URLSearchParams(location.search).get('sample') : null;
 const sampleCount = net => sampleParam === null || !Number.isFinite(Number(sampleParam))
   ? NETWORKS[net].sample.count : Math.max(0, Math.min(N, Math.floor(Number(sampleParam))));
-const treeFor = net => trees[net] || (trees[net] = sampleTree({ seed: NETWORKS[net].sample.seed, count: sampleCount(net) }));
-// The tree on screen. Reassigned when the network is switched.
+// --- Greetings this page doesn't show ---
+// Nothing can be removed from the tree, but the page can decline to display a greeting: one on the hide
+// list, or one its own filter would have refused (see veil.js). Such a star is "veiled". It keeps its place
+// and still counts; it is drawn as a small plain point, without words or address.
+
+// A tree is { stars, arrivals, state }. state is 'sample' for a rehearsal; for a planted tree it is 'loading'
+// until the first read from the network, then 'ready', or 'failed' if that first read didn't work.
+function treeFor(net) {
+  if (trees[net]) return trees[net];
+  if (planted(net)) return trees[net] = { stars: new Map(), arrivals: [], state: 'loading' };
+  const sample = sampleTree({ seed: NETWORKS[net].sample.seed, count: sampleCount(net) });
+  for (const e of sample.arrivals) e.veil = veilOf(net, e);
+  return trees[net] = { ...sample, state: 'sample' };
+}
+// The tree on screen. Reassigned when the network is switched, and whenever a planted tree is read again.
 let { stars, arrivals } = treeFor(network);
+const treeState = () => treeFor(network).state;
 
 const bg = $('#bg'), sky = $('#sky'), bctx = bg.getContext('2d'), ctx = sky.getContext('2d');
 const labelEl = $('#label'), sheet = $('#sheet'), cat = $('#cat'), topEl = $('#top'), ctaEl = $('.cta');
@@ -103,6 +120,10 @@ let cardKey = '', emptyShown = false, burst = null;
 // when 6 January is over in UTC, which is the instant the contract will enforce.
 const SEASON = 2026;
 const LIT_FROM = new Date(SEASON, 11, 25).getTime(), CLOSES_AT = Date.UTC(SEASON + 1, 0, 7);
+// Charting opens when 1 December begins in UTC. The contract enforces the same instant. A rehearsal tree has
+// no contract to say no, so it stays open for trying things out.
+const OPENS_AT = Date.UTC(SEASON, 11, 1);
+const tooEarly = () => planted(network) && today() < OPENS_AT;
 // Preview aid: ?date=2026-12-26 shows the page as it will look on that day.
 const pretend = LOCAL ? Date.parse(new URLSearchParams(location.search).get('date') || '') : NaN;
 const today = () => Number.isFinite(pretend) ? pretend : Date.now();
@@ -255,6 +276,12 @@ function draw(time) {
 
   for (const e of stars.values()) {
     const i = e.slot, z = sz[i];
+    if (e.veil) {
+      // A greeting this page doesn't show still holds its place: a small plain point, no colour, no sparkle.
+      ctx.fillStyle = '#F1E8D4'; ctx.globalAlpha = (0.1 + 0.3 * z) * (placing ? 0.55 : 1);
+      ctx.beginPath(); ctx.arc(sx[i], sy[i], 1.5 * scale, 0, TAU); ctx.fill();
+      continue;
+    }
     const tw = still ? 1 : 0.84 + 0.16 * Math.sin(time * (1.1 + (i % 7) * 0.23) + i * 12.9898);
     const alpha = (0.14 + 0.86 * Math.pow(z, 1.4)) * tw * (placing ? 0.55 : 1);
     const r = (0.9 + e.mag * 1.15) * (0.42 + 0.9 * z) * scale;
@@ -361,11 +388,14 @@ function setCard(slot) {
   const key = network + '|' + slot + '|' + (slot === mine);
   if (key === cardKey) return;
   cardKey = key;
-  const e = stars.get(slot);
+  const e = stars.get(slot), veiled = !!e.veil;
+  cardEl.classList.toggle('veiled', veiled);
   $('#card-no').textContent = no(slot) + (slot === mine ? ' · your star' : '');
-  $('#card-msg').textContent = tidy(e.msg);
-  $('#card-addr').textContent = short(e.addr);
-  $('#card-addr').href = explorer(e.addr);
+  $('#card-msg').textContent = veiled ? 'This greeting isn’t shown on this page.' : tidy(e.msg);
+  // A veiled star shows no address either: a link to the explorer would lead straight to the words.
+  $('#card-addr').hidden = veiled;
+  $('#card-addr').textContent = veiled ? '' : short(e.addr);
+  if (veiled) $('#card-addr').removeAttribute('href'); else $('#card-addr').href = explorer(e.addr);
   $('#card-date').textContent = 'Charted ' + new Date(e.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   $('#card-copy').textContent = 'Copy link';
   cardEl.classList.add('on');
@@ -377,10 +407,11 @@ function setLabel(slot, drafting, lx, ly, flip, lw) {
   const key = slot + '|' + (drafting ? 'd' + draft : 's');
   if (key !== labelKey) {
     labelKey = key;
-    const e = stars.get(slot);
+    const e = stars.get(slot), veiled = !drafting && !!e.veil;
+    labelEl.classList.toggle('veiled', veiled);
     labelEl.children[0].textContent = no(slot) + (drafting ? ' · your star' : (slot === mine ? ' · your star' : ''));
-    labelEl.children[1].textContent = drafting ? (draft || 'Your greeting') : tidy(e.msg);
-    labelEl.children[2].textContent = drafting ? 'Not yet signed' : short(e.addr);
+    labelEl.children[1].textContent = drafting ? (draft || 'Your greeting') : veiled ? 'Not shown' : tidy(e.msg);
+    labelEl.children[2].textContent = drafting ? 'Not yet signed' : veiled ? '' : short(e.addr);
   }
   labelEl.classList.toggle('flip', flip);
   labelEl.style.transform = 'translate(' + Math.round(flip ? lx - lw : lx) + 'px,' + Math.round(ly) + 'px)';
@@ -471,9 +502,11 @@ function row(e) {
 }
 
 function refresh() {
-  $('#n-charted').textContent = stars.size.toLocaleString('en-US');
-  $('#latest').replaceChildren(...arrivals.slice(-3).reverse().map(row));
-  $('.latest').hidden = arrivals.length === 0;
+  $('#n-charted').textContent = treeState() === 'loading' ? '…' : stars.size.toLocaleString('en-US');
+  // Veiled stars are counted above but never listed.
+  const shown = arrivals.filter(e => !e.veil);
+  $('#latest').replaceChildren(...shown.slice(-3).reverse().map(row));
+  $('.latest').hidden = shown.length === 0;
 }
 
 // --- Latest ledger, shown on the frame's top edge ---
@@ -496,9 +529,84 @@ function showNetwork() {
   $('#plate-ledger').hidden = true;
   showLedger();
   document.querySelectorAll('.net-opt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.net === network)));
-  $('#s-fee').textContent = NETWORKS[network].fee;
-  showWallet();
+  // What the page says about itself depends on whether this network's tree is real.
+  $('#foot-mode').hidden = planted(network);
+  $('#s-note').textContent = planted(network)
+    ? 'Your wallet will ask you to approve one transaction. Check the fee there too.'
+    : 'Rehearsal: your wallet connects for real, but nothing is signed or sent.';
+  showFee(); showEmpty(); showWallet();
 }
+
+// --- The tree on a network where it is planted ---
+// chain.js holds everything that talks to the contract. It is fetched the first time it is needed.
+let chainModule = null;
+function loadChain() {
+  if (!chainModule) {
+    chainModule = import('./chain.js');
+    chainModule.catch(() => { chainModule = null; });
+  }
+  return chainModule;
+}
+// How bright a star is drawn. The sample stars roll dice; real ones get a size that depends only on their
+// place, so a star looks the same to everybody and on every visit.
+const magnitude = slot => 0.75 + Math.pow(((slot + 1) * 7919 % 1000) / 1000, 2.2) * 1.1;
+// Reads the whole tree from the network. Called on arrival, once a minute, and before and after charting.
+// If a read fails the stars already on screen stay; only a first read that fails shows as "couldn't read".
+function loadTree(net = network) {
+  if (!planted(net)) return Promise.resolve();
+  const tree = treeFor(net);
+  // One read at a time: a second caller waits for the read already under way.
+  if (!tree.reading) tree.reading = readTreeNow(net, tree).finally(() => { tree.reading = null; });
+  return tree.reading;
+}
+async function readTreeNow(net, tree) {
+  try {
+    const found = (await (await loadChain()).readTree(net)).map(e => ({ ...e, mag: magnitude(e.slot), veil: veilOf(net, e) }));
+    // A star this visitor charted a moment ago stays on screen even if the server that answered hasn't
+    // caught up with it yet.
+    const own = tree.justCharted;
+    if (own && (found.some(e => e.slot === own.star.slot) || Date.now() > own.until)) tree.justCharted = null;
+    else if (own) found.push(own.star);
+    found.sort((a, b) => a.at - b.at || a.slot - b.slot);
+    tree.stars = new Map(found.map(e => [e.slot, e])); tree.arrivals = found; tree.state = 'ready';
+  } catch (err) { if (tree.state === 'loading') tree.state = 'failed'; }
+  if (net === network) showTree();
+}
+// A star asked for by a shared link, kept until the tree it is on has been read.
+let awaited = null;
+// Puts the current network's tree on screen, and deals with what may have changed since the last look.
+function showTree() {
+  const tree = treeFor(network);
+  stars = tree.stars; arrivals = tree.arrivals; mine = findMine();
+  if (selected !== null && !stars.has(selected)) selected = null;
+  if (awaited !== null && tree.state === 'ready') {
+    if (stars.has(awaited)) { selected = awaited; rot = Math.PI / 2 - awaited * GA; }
+    awaited = null;
+  }
+  // Somebody else may have charted the place this visitor was about to take.
+  if (chosen !== null && stars.has(chosen) && (step === 'place' || step === 'sign')) placeTaken();
+  labelKey = ''; cardKey = '';
+  refresh(); showEmpty(); showWallet();
+  if (document.body.classList.contains('cataloguing')) buildCat();
+}
+// Moves the draft to another free place and says why. With no place left, the sheet closes instead.
+function placeTaken() {
+  const was = chosen;
+  chosen = null;
+  const next = suggest();
+  if (next === undefined) { step = 'place'; closeSheet(); return; }
+  chosen = next; quote = null;
+  setStep('place');
+  $('#place-err').textContent = no(was) + ' was charted by someone else a moment ago. Here is another free place.';
+}
+// The words in the middle of a tree with no stars on screen.
+function showEmpty() {
+  const state = treeState();
+  $('#empty-title').textContent = state === 'loading' ? 'Reading the tree' : state === 'failed' ? 'Couldn’t read the tree' : 'No stars yet';
+  $('#empty-text').textContent = state === 'loading' ? 'One moment.' : state === 'failed' ? 'The network didn’t answer. Trying again shortly.' : 'Be the first to chart one.';
+}
+setInterval(() => { if (!document.hidden && step !== 'sending') loadTree(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && step !== 'sending') loadTree(); });
 
 // Switches to the other network's tree. Ignored while a star is being charted.
 function setNetwork(next) {
@@ -507,19 +615,23 @@ function setNetwork(next) {
   network = next;
   const tree = treeFor(network);
   stars = tree.stars; arrivals = tree.arrivals; mine = findMine();
-  hover = null; selected = null; chosen = null; labelKey = '';
+  hover = null; selected = null; chosen = null; labelKey = ''; awaited = null; quote = null;
   try { localStorage.setItem(NETWORK_KEY, network); } catch (err) { }
   try { history.replaceState(null, '', pageUrl()); } catch (err) { }
-  showNetwork(); refresh();
-  // Tell the wallet kit too, if its code has already been loaded.
-  if (walletModule) walletModule.then(w => w.setNetwork(network)).catch(() => { });
+  showNetwork(); refresh(); loadTree();
+  // Tell the wallet kit too, if its code has already been loaded. A phone wallet connected through
+  // WalletConnect is tied to one network, and changing that takes a fresh start: the address bar already
+  // names the new network, and an unfinished greeting is kept, so a reload loses nothing.
+  if (walletModule) walletModule.then(w => { if (w.setNetwork(network)) location.reload(); }).catch(() => { });
 }
 
 function buildCat() {
   const q = $('#search').value.trim().toLowerCase();
-  const all = [...stars.values()].sort((a, b) => a.slot - b.slot);
+  // Veiled stars are left out, and can't be found by searching for their words, number or address.
+  const all = [...stars.values()].filter(e => !e.veil).sort((a, b) => a.slot - b.slot), veiled = stars.size - all.length;
   const hit = q ? all.filter(e => e.msg.toLowerCase().includes(q) || e.addr.toLowerCase().includes(q) || String(e.slot + 1) === q.replace(/^no\.?\s*/, '')) : all;
-  $('#cat-count').textContent = hit.length.toLocaleString('en-US') + (hit.length === 1 ? ' entry' : ' entries');
+  $('#cat-count').textContent = hit.length.toLocaleString('en-US') + (hit.length === 1 ? ' entry' : ' entries')
+    + (veiled && !q ? ' · ' + veiled.toLocaleString('en-US') + ' not shown' : '');
   if (hit.length) $('#cat-rows').replaceChildren(...hit.map(row));
   else { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'No star matches that search.'; $('#cat-rows').replaceChildren(li); }
 }
@@ -541,6 +653,7 @@ function suggest() {
   return free[Math.floor(Math.random() * free.length)];
 }
 function showPlace() {
+  $('#place-err').textContent = '';
   $('#place-no').textContent = no(chosen);
   $('#place-where').textContent = 'In ' + where(chosen) + '. Tap any faint point on the tree to move it.';
   turnTo(chosen);
@@ -555,16 +668,104 @@ function setStep(s) {
     $('#s-msg').textContent = greeting();
     $('#s-place').textContent = no(chosen) + ', ' + where(chosen);
     $('#s-tint').textContent = TINTS[tint()].name;
+    $('#sign-err').textContent = '';
     // Fetch the wallet code in the background so it is ready by the time "sign" is pressed.
     loadWallet().then(w => w.currentAddress()).then(setAddress).catch(() => { });
+    showWallet(); prepareQuote();
   }
+}
+
+// --- The fee, worked out before anything is signed ---
+// On a planted tree the page asks the network what charting this exact star would cost. The contract runs
+// all its checks while answering, so a refusal shows up here, before the wallet is involved. The answer (a
+// "quote") holds the transaction ready to sign; it is thrown away if the greeting, place, starlight, wallet
+// or network changes, and after four minutes.
+let quote = null, quoting = 0, pending = '', feeState = '';
+const quoteKey = () => [network, address, chosen, tint(), greeting()].join('|');
+const quoteIsGood = () => !!quote && quote.key === quoteKey() && Date.now() < quote.expires;
+const xlm = amount => (amount >= 0.001 ? amount.toFixed(4) : amount.toFixed(7)).replace(/0+$/, '').replace(/\.$/, '');
+function showFee() {
+  const el = $('#s-fee');
+  if (!planted(network)) el.textContent = 'None. This tree is a rehearsal';
+  else if (quote) el.textContent = xlm(quote.fee) + (network === 'testnet' ? ' test XLM' : ' XLM') + ', paid to the network';
+  else if (!address) el.textContent = 'Shown once your wallet is connected';
+  else el.textContent = feeState === 'failed' ? 'Not known yet' : 'Working it out…';
+}
+// Safe to call as often as anything changes: it does nothing while the quote on hand is still good, or
+// while the same question is already on its way to the network.
+async function prepareQuote() {
+  if (!planted(network) || !address) { quote = null; pending = ''; feeState = ''; quoting++; showFee(); return; }
+  if (step !== 'sign') return;
+  const key = quoteKey();
+  if (quoteIsGood() || pending === key) return;
+  const asked = ++quoting;
+  quote = null; pending = key; feeState = '';
+  showFee();
+  try {
+    const answer = await (await loadChain()).quote(network, { author: address, place: chosen, glow: tint(), greeting: greeting() });
+    if (asked !== quoting) return;
+    pending = '';
+    if (step !== 'sign' || key !== quoteKey()) return;
+    quote = { ...answer, key };
+    showFee();
+  } catch (err) {
+    if (asked !== quoting) return;
+    pending = '';
+    if (step !== 'sign' || key !== quoteKey()) return;
+    feeState = 'failed'; showFee();
+    await explain(err);
+  }
+}
+// What the contract's refusals mean, in the page's words. The numbers are the contract's (enum Coal).
+const COAL = {
+  1: 'That place isn’t on the tree. Choose another.',
+  3: 'This wallet already has a star. One star per wallet.',
+  4: 'That greeting is too short. Write at least ' + MIN + ' bytes.',
+  5: 'That greeting is too long. Shorten it to ' + LIMIT + ' bytes or fewer.',
+  6: 'That starlight isn’t one the tree knows. Choose it again.',
+  7: 'The tree wants one tidy line it can see: no hidden characters, no unusual spaces. Type the greeting again without pasting.',
+  8: 'The tree won’t take that wording. Please rephrase it.',
+  9: 'Links, email addresses and Stellar addresses can’t go in a greeting.',
+  10: 'That looks like a Stellar secret key. Never share one. Remove it before you go on.',
+  11: 'The tree is full: every place has a star.',
+  12: 'Charting has closed for this season.',
+  13: 'Charting opens on 1 December.',
+};
+// Shows a problem from chain.js in the right place, and moves the visitor to the step where it can be fixed.
+async function explain(err) {
+  const kind = err && err.kind, code = err && err.code;
+  if (kind === 'coal' && code === 2) {
+    // The place was taken between looking and asking. Read the tree again; that moves the draft if so.
+    const was = chosen;
+    await loadTree();
+    if (chosen === was && (step === 'sign' || step === 'place')) placeTaken();
+    return;
+  }
+  if (kind === 'coal' && code === 3) await loadTree();
+  if (kind === 'coal' && code >= 4 && code <= 10 && code !== 6) { setStep('write'); $('#err').textContent = COAL[code]; return; }
+  if (step !== 'sign') setStep('sign');
+  $('#sign-err').textContent =
+    kind === 'coal' ? (code === 3 && mine !== null ? 'This wallet already has a star: ' + no(mine) + '. One star per wallet.' : COAL[code] || 'The tree refused this star (reason ' + code + ').')
+      : kind === 'no-account' ? 'This wallet has no account on ' + NETWORKS[network].name + ' yet. Add some XLM to it there first, or switch network at the top of the page.'
+        : kind === 'asleep' ? 'Part of the tree has dried out and needs watering before a new star can go up. Please try again later.'
+          : (err && typeof err.message === 'string' && err.message) || 'Something went wrong. Nothing was sent.';
+}
+// If the wallet can say which network it is on and it is not this page's, the words to show. Otherwise ''.
+async function wrongNetwork() {
+  try {
+    const theirs = await (await loadWallet()).walletNetwork();
+    if (!theirs || theirs === CHAIN[network].passphrase) return '';
+    const other = Object.keys(CHAIN).find(net => CHAIN[net].passphrase === theirs);
+    return 'Your wallet is set to ' + (other ? NETWORKS[other].name : 'another network') + ', but this tree is on ' + NETWORKS[network].name
+      + '. Switch the network in your wallet' + (other ? ', or switch to ' + NETWORKS[other].name + ' at the top of this page.' : '.');
+  } catch (err) { return ''; }
 }
 
 // --- Wallet (Stellar Wallets Kit, loaded on demand from wallet.js) ---
 let walletModule = null, address = null, attempt = 0;
 function loadWallet() {
   if (!walletModule) {
-    walletModule = import('./wallet.js').then(w => { w.setNetwork(network); w.onAddressChange(setAddress); return w; });
+    walletModule = import('./wallet.js').then(w => { w.setNetwork(network); w.onAddressChange(setAddress).catch(() => { }); return w; });
     walletModule.catch(() => { walletModule = null; });
   }
   return walletModule;
@@ -586,11 +787,13 @@ function showWallet() {
   if (address) { link.textContent = short(address); link.href = explorer(address); }
   $('#s-wallet').textContent = address ? short(address) : 'Connects when you sign';
   $('#disconnect').hidden = !address;
-  $('#sign').textContent = address ? 'Sign and chart' : 'Connect and sign';
-  // The main button: find your own star if you have one; otherwise chart one, unless that is no longer possible.
-  const full = stars.size >= N, open = $('#open');
-  open.textContent = mine !== null ? 'Find your star' : closed ? 'Charting has closed' : full ? 'The tree is full' : 'Chart your star';
-  open.disabled = mine === null && (closed || full);
+  // On a planted tree the wallet is connected first, so the fee can be shown before anything is signed.
+  $('#sign').textContent = address ? 'Sign and chart' : planted(network) ? 'Connect wallet' : 'Connect and sign';
+  // The main button: find your own star if you have one; otherwise chart one, unless that is not possible now.
+  const full = stars.size >= N, open = $('#open'), state = treeState(), unread = state === 'loading' || state === 'failed';
+  open.textContent = mine !== null ? 'Find your star' : unread ? (state === 'loading' ? 'Reading the tree' : 'Chart your star')
+    : closed ? 'Charting has closed' : tooEarly() ? 'Charting opens 1 December' : full ? 'The tree is full' : 'Chart your star';
+  open.disabled = mine === null && (unread || closed || tooEarly() || full);
 }
 function setAddress(a) {
   const before = mine;
@@ -599,6 +802,8 @@ function setAddress(a) {
   try { if (address) localStorage.setItem(WALLET_KEY, '1'); else localStorage.removeItem(WALLET_KEY); } catch (err) { }
   showWallet();
   if (mine !== before) refresh();
+  // A different wallet means a different transaction and possibly a different fee.
+  if (step === 'sign') prepareQuote();
 }
 // Connects a wallet unless one already is. Resolves with the address, or null if the visitor closed the picker.
 async function connectWallet(onPick) {
@@ -622,7 +827,7 @@ const walletError = err => (err && typeof err.message === 'string' && err.messag
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 function openSheet() {
   if (mine !== null) { select(mine, true); return; }
-  if (closed || stars.size >= N) return;
+  if (closed || tooEarly() || stars.size >= N || treeState() === 'loading' || treeState() === 'failed') return;
   closeCat(); select(null, false);
   document.body.classList.add('composing'); sheet.inert = false;
   setStep('write'); $('#msg').focus({ preventScroll: true });
@@ -669,10 +874,51 @@ $('#msg').addEventListener('input', () => {
   const issue = check(greeting());
   $('#err').textContent = issue ? issue.message : '';
   $('#msg').classList.toggle('flagged', !!issue);
+  saveDraft();
 });
+document.querySelectorAll('input[name="tint"]').forEach(radio => radio.addEventListener('change', saveDraft));
+
+// --- Draft ---
+// An unfinished greeting is kept in this browser, so a refresh, a closed tab or a trip to a wallet app and
+// back doesn't lose it. It never leaves the device, and it is forgotten once the star is charted or after
+// thirty days.
+const DRAFT_KEY = 'arbor-draft', DRAFT_KEPT_FOR = 30 * 864e5;
+function forgetDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (err) { } }
+function saveDraft() {
+  const typed = $('#msg').value;
+  // Nothing worth keeping, or something that must never be kept: a pasted secret key stays out of storage.
+  const issue = check(normalize(typed));
+  if (!typed.trim() || (issue && issue.kind === 'secret')) { forgetDraft(); return; }
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ msg: typed.slice(0, 280), tint: tint(), at: Date.now() })); } catch (err) { }
+}
+function restoreDraft() {
+  let draft = null;
+  try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (err) { }
+  if (!draft || typeof draft.msg !== 'string' || !(Date.now() - draft.at < DRAFT_KEPT_FOR)) { forgetDraft(); return; }
+  $('#msg').value = draft.msg.slice(0, 280);
+  const radio = document.querySelector('input[name="tint"][value="' + Number(draft.tint) + '"]');
+  if (radio) radio.checked = true;
+  // The same as typing it: the byte count and any warning catch up.
+  $('#msg').dispatchEvent(new Event('input'));
+}
+
+// --- About and terms ---
+const noticeEl = $('#notice');
+function openNotice() { if (!noticeEl.open) noticeEl.showModal(); }
+function closeNotice() { if (noticeEl.open) noticeEl.close(); }
+$('#notice-open').addEventListener('click', openNotice);
+$('#notice-open-sign').addEventListener('click', openNotice);
+$('#notice-close').addEventListener('click', closeNotice);
+// A click on the dimmed page around the notice closes it.
+noticeEl.addEventListener('click', e => { if (e.target === noticeEl) closeNotice(); });
 $('#to-place').addEventListener('click', () => { if (validate()) setStep('place'); });
 $('#reroll').addEventListener('click', () => { chosen = suggest(); showPlace(); });
-document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => setStep(b.dataset.go)));
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
+  // Leaving the sign step throws the fee quote away, so that coming back asks the network afresh. That is
+  // when a place somebody else has taken in the meantime is found out.
+  if (step === 'sign') { quote = null; pending = ''; quoting++; }
+  setStep(b.dataset.go);
+}));
 $('#sign').addEventListener('click', async () => {
   if (!validate()) { setStep('write'); return; }
   const thisAttempt = ++attempt;
@@ -689,10 +935,14 @@ $('#sign').addEventListener('click', async () => {
   $('#cancel-connect').hidden = true;
   // One star per wallet: a wallet that already has one is shown where it is instead of charting another.
   if (addr && mine !== null) problem = 'This wallet already has a star: ' + no(mine) + '. One star per wallet.';
+  // A wallet set to the other network would sign for the wrong tree, or refuse in a confusing way.
+  if (addr && !problem) { problem = await wrongNetwork(); if (thisAttempt !== attempt) return; }
   if (problem) { setStep('sign'); $('#sign-err').textContent = problem; return; }
   if (!addr) { setStep('sign'); return; }
 
-  // Prototype: the wallet connection above is real; the steps below only simulate the ledger.
+  if (planted(network)) { await chartForReal(addr, thisAttempt); return; }
+
+  // Rehearsal: the wallet connection above is real; the steps below only pretend to be the ledger.
   $('#status').textContent = 'Connected as ' + short(addr);
   await wait(1200);
   $('#status').textContent = 'Charting your star';
@@ -704,8 +954,68 @@ $('#sign').addEventListener('click', async () => {
   player.chime();
   $('#done-text').textContent = no(mine) + ', in ' + where(mine) + ', now carries your greeting.';
   showWallet();
+  forgetDraft();
   setStep('done');
 });
+// Charting on a planted tree. Reached from the sign button with a connected wallet on the right network.
+async function chartForReal(addr, thisAttempt) {
+  // The first press connects and shows the fee. Signing takes a second, deliberate press with the fee on
+  // screen, and the same goes if the fee had to be worked out again.
+  if (!quoteIsGood()) {
+    const hadOne = !!quote;
+    // Going back to the sign step works the fee out (see setStep).
+    setStep('sign');
+    if (hadOne) $('#sign-err').textContent = 'The fee is being worked out again. Check it, then press Sign and chart.';
+    return;
+  }
+  const slot = chosen, sending = { msg: greeting(), tint: tint() };
+  let chain, signed;
+  try {
+    $('#status').textContent = 'Waiting for your wallet to approve';
+    $('#cancel-connect').hidden = false;
+    signed = await (await loadWallet()).sign(quote.xdr, CHAIN[network].passphrase, addr);
+    chain = await loadChain();
+  } catch (err) {
+    if (thisAttempt !== attempt) return;
+    $('#cancel-connect').hidden = true;
+    setStep('sign');
+    const said = err && typeof err.message === 'string' ? err.message.trim().replace(/[.!]+$/, '') : '';
+    $('#sign-err').textContent = 'The wallet didn’t sign' + (said ? ': ' + said : '') + '. Nothing was sent.';
+    return;
+  }
+  if (thisAttempt !== attempt) return;
+  // From here the transaction is on its way and can't be called back.
+  $('#cancel-connect').hidden = true;
+  $('#status').textContent = 'Charting your star';
+  quote = null;
+  try {
+    await chain.submit(network, signed);
+  } catch (err) {
+    // Most often: somebody took the place in the seconds between the quote and the signature.
+    await loadTree();
+    if (step !== 'sending') return;
+    if (mine !== null) { celebrate(mine); return; }
+    if (stars.has(slot)) { chosen = slot; step = 'sign'; placeTaken(); return; }
+    setStep('sign'); $('#sign-err').textContent = (err && typeof err.message === 'string' && err.message) || 'Something went wrong. Nothing was charted.';
+    return;
+  }
+  // Show the star at once, then read the tree again so it carries the ledger's own time.
+  const e = { slot, msg: sending.msg, addr, tint: sending.tint, mag: magnitude(slot), at: Date.now(), veil: '' };
+  stars.set(slot, e); arrivals.push(e); mine = slot;
+  treeFor(network).justCharted = { star: e, until: Date.now() + 120000 };
+  celebrate(slot);
+  loadTree();
+}
+// The moment a star goes up: a flash on the tree, a chime, and the last pane of the sheet.
+function celebrate(slot) {
+  refresh(); select(slot, false);
+  burst = { slot, at: performance.now() / 1000 };
+  player.chime();
+  $('#done-text').textContent = no(slot) + ', in ' + where(slot) + ', now carries your greeting.';
+  showWallet();
+  forgetDraft();
+  setStep('done');
+}
 $('#cancel-connect').addEventListener('click', () => {
   attempt++;
   $('#cancel-connect').hidden = true;
@@ -738,6 +1048,8 @@ $('#card-copy').addEventListener('click', async () => {
 });
 window.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  // An open dialog (the notice, the wallet picker) takes Escape for itself; the panel behind it stays.
+  if (document.querySelector('dialog[open]')) return;
   if (document.body.classList.contains('cataloguing')) closeCat();
   else if (document.body.classList.contains('composing')) closeSheet();
   else select(null, false);
@@ -800,7 +1112,7 @@ $('#music').addEventListener('click', () => {
 if (musicOn) { listen(true); player.start(); }
 showMusic();
 
-resize(); refresh(); showNetwork();
+resize(); refresh(); showNetwork(); restoreDraft();
 // A returning visitor who connected before: fetch the wallet code quietly and restore the connection.
 try {
   if (localStorage.getItem(WALLET_KEY)) setTimeout(() => { loadWallet().then(w => w.currentAddress()).then(setAddress).catch(() => { }); }, 0);
@@ -810,4 +1122,7 @@ setInterval(showSeason, 60000);
 // A shared link opens on its star. Older links carried the star after a "#"; those still work.
 const linked = Number(new URLSearchParams(location.search).get('star') || (/^#star-(\d+)$/.exec(location.hash) || [])[1]) - 1;
 if (stars.has(linked)) { selected = linked; rot = Math.PI / 2 - selected * GA; }
+// On a planted tree the stars are still on their way: remember the link's star and open it once they arrive.
+else if (planted(network) && Number.isInteger(linked) && linked >= 0 && linked < N) awaited = linked;
+loadTree();
 requestAnimationFrame(frame);

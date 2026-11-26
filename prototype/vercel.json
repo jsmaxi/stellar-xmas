@@ -14,7 +14,7 @@
         },
         {
           "key": "Content-Security-Policy-Report-Only",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://horizon.stellar.org https://horizon-testnet.stellar.org; frame-src https://albedo.link; worker-src 'self' blob:"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://fonts.reown.com; img-src 'self' data: https:; connect-src 'self' https://horizon.stellar.org https://horizon-testnet.stellar.org https://soroban-testnet.stellar.org https://soroban-rpc.testnet.stellar.gateway.fm https://mainnet.sorobanrpc.com https://soroban-rpc.mainnet.stellar.gateway.fm https://rpc.lightsail.network wss://relay.walletconnect.org https://relay.walletconnect.org https://pulse.walletconnect.org https://rpc.walletconnect.org https://api.web3modal.org; frame-src https://albedo.link https://verify.walletconnect.org https://verify.walletconnect.com; worker-src 'self' blob:"
         }
       ]
     }

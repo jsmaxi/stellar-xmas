@@ -44,6 +44,17 @@ http://localhost:4173. That serves the source as-is, so the wallet picker is una
 | Build Command | `npm run build` |
 | Output Directory | `dist` |
 
+Optional settings, as environment variables in the Vercel project (all are also in `prototype/src/config.js`):
+
+| Variable | What it sets |
+|---|---|
+| `VITE_ARBOR_TESTNET`, `VITE_ARBOR_MAINNET` | The tree contract's address on each network. Without one, that network is a rehearsal with sample stars. |
+| `VITE_RPC_TESTNET`, `VITE_RPC_MAINNET` | Soroban RPC servers, best first, separated by commas. The next is asked when one doesn't answer. |
+| `VITE_WALLETCONNECT_ID` | A WalletConnect project ID, so that wallet apps on a phone can connect. Free from [dashboard.reown.com](https://dashboard.reown.com). Until it is set, WalletConnect is not offered. |
+
+Two files only do anything on Vercel: `prototype/middleware.js` and `prototype/api/star.js`. Together they make
+a shared link to one star unfurl with that star's greeting. If either has trouble, the ordinary page is served.
+
 <p align="center">. * . + . * . + . * . + . * .</p>
 
 ## Contracts
@@ -65,14 +76,42 @@ Build with `stellar contract build`, not `cargo build`. The compiled contract la
 ### The tree contract
 
 `contracts/arbor` is the tree. `chart` hangs a star: one per wallet, one per branch, 1,000 branches, a greeting
-of 3 to 140 bytes on one line, until the end of 6 January 2027 (UTC). What you sign is what hangs. 
+of 3 to 140 bytes on one line, from 1 December 2026 until the end of 6 January 2027 (UTC). What you sign is what
+hangs. The star at the very top goes up when the contract is deployed, in the deployer's name.
 
 `star`, `stars`, `star_of`, `count`, `is_open` and `rules` read the tree. `water` tops up the storage rent so the
 stars don't expire, and anyone may call it.
 
 There is no admin, no owner and no upgrade. Nobody can remove or edit a greeting, the deployer included.
 
+### Planting the tree
+
+Deploy the contract, naming yourself as the gardener (it must be the same account that deploys):
+
+```
+stellar contract deploy --wasm target/wasm32v1-none/release/arbor.wasm --source-account <identity> --network testnet --alias arbor -- --gardener <identity>
+```
+
+Then give the web app the contract's address: either write it into `prototype/src/config.js`, or set
+`VITE_ARBOR_TESTNET` (or `VITE_ARBOR_MAINNET`) where the site is built. A network without an address stays a
+rehearsal with sample stars. The contract itself needs its storage rent topped up now and then: call `water`.
+
+### Checking the two filters agree
+
+The web app checks greetings before the contract does. To confirm it refuses everything the contract refuses:
+
+```
+node tools/check-filters.mjs
+```
+
+Both it and `cargo test` read the same book of test greetings, `contracts/arbor/src/greetings.txt`.
+
 <p align="center">. * . + . * . + . * . + . * .</p>
+
+## Checks
+
+`.github/workflows/test.yml` runs on every push and pull request: the contract's tests, formatting and lints,
+the filter check above, and a build of the web app.
 
 ## Dependency checks
 
@@ -85,6 +124,10 @@ node tools/audit-shipped.mjs
 
 It fails only for advisories in packages the site ships or builds with. The wallet kit also depends on libraries
 for wallets this site doesn't enable; advisories in those are listed for information.
+
+An advisory that has been looked at and accepted is listed in `ACCEPTED` at the top of that script, with the
+reason and a date after which it must be looked at again. One is accepted today: a `zod` advisory that comes in
+with WalletConnect.
 
 The contracts' check works the same way and needs [cargo-audit](https://crates.io/crates/cargo-audit):
 

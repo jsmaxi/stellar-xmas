@@ -1083,6 +1083,45 @@ body.composing .latest {
   scrollbar-color: rgba(241, 232, 212, .22) transparent;
 }
 
+/* The "About and terms" notice borrows the wallet picker's frame. */
+.notice {
+  width: min(560px, calc(100% - 28px));
+}
+
+.notice h2 {
+  margin-top: 6px;
+}
+
+.notice-list {
+  margin: 18px 0 16px;
+}
+
+.notice-list dt {
+  margin-top: 14px;
+  font: 500 11px/1.3 var(--mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.notice-list dd {
+  margin: 5px 0 0;
+  font: 400 17px/1.4 var(--serif);
+  color: var(--cream);
+}
+
+.notice-list a {
+  color: var(--gold);
+}
+
+/* Links that sit inside a line of small print take that line's size. */
+.foot .link,
+.fine .link {
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
 .picker::backdrop {
   background: rgba(4, 7, 14, .76);
 }
@@ -1414,6 +1453,13 @@ body.resizing .cat {
   font: italic 400 24px/1.25 var(--serif);
   margin: 10px 0;
   overflow-wrap: anywhere;
+}
+
+/* A greeting the page declines to show: the notice in its place is plain and quiet. */
+.card.veiled .g,
+.label.veiled .g {
+  color: var(--dim);
+  font-style: normal;
 }
 
 .card-meta {

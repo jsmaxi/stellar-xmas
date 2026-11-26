@@ -34,6 +34,25 @@ const KIT_MODULES = {
   trezor: ['@trezor/connect-web', '@stellar/stellar-sdk', '@jsr/std__encoding'],
 };
 
+// Advisories that have been looked at and accepted on purpose. Each entry is one advisory, in one package, at
+// the places in node_modules listed, for the reason given. Anything else still fails the check: the same
+// advisory turning up somewhere new, a different advisory in the same package, or this one after its "until"
+// date, when it must be looked at again. Remove an entry as soon as the check says it is no longer needed.
+const ACCEPTED = [
+  {
+    advisory: 'GHSA-mrhx-c7xc-m3w5',
+    package: 'zod',
+    at: ['node_modules/zod', 'node_modules/@reown/appkit-wallet/node_modules/zod'],
+    until: '2027-02-28',
+    reason: 'Comes in with WalletConnect (the kit\'s wallet-connect module, through @reown/appkit). The affected '
+      + 'zod can run out of memory when asked to validate an oversized collection. Here it runs only in the '
+      + 'visitor\'s own browser, on data from WalletConnect\'s services, in parts of AppKit (its embedded wallet '
+      + 'and EVM typing) that a Stellar connection does not use. The worst case is the visitor\'s own tab '
+      + 'hanging. No fixed version can be chosen from here: the versions are pinned by the wallet kit. '
+      + 'WalletConnect is only loaded at all when a project ID is set in prototype/src/config.js.',
+  },
+];
+
 const fail = message => { console.error('audit-shipped: ' + message); process.exit(1); };
 
 // Finds a dependency the way Node does: the nearest node_modules folder, walking up from the package asking.
@@ -57,6 +76,12 @@ if (unknown.length) fail('unknown wallet module(s): ' + unknown.join(', ') + '. 
 
 // 2. Every package those modules, the kit's core and the build tool depend on.
 const roots = [KIT, 'node_modules/vite'];
+// Anything else the app depends on directly (its own "dependencies", such as the Stellar SDK) ships in full.
+for (const name of Object.keys(lock[''].dependencies || {})) {
+  const path = find('', name);
+  if (!path) fail('"' + name + '" is in package.json but not in package-lock.json; run "npm install" in prototype/.');
+  if (path !== KIT) roots.push(path);
+}
 for (const name of [...KIT_CORE, ...enabled.flatMap(m => KIT_MODULES[m])]) {
   const path = find(KIT, name);
   if (!path) fail('"' + name + '" is not in package-lock.json; the lists in this script need updating.');
@@ -81,21 +106,39 @@ let report;
 try { report = JSON.parse(raw); } catch { fail('could not read the output of npm audit.'); }
 if (report.error) fail('npm audit failed: ' + (report.error.summary || report.error.code || 'unknown error'));
 
-// 4. Keep the entries that are real advisories (not just "depends on a vulnerable package") and sort them.
-const ours = [], others = [];
+// 4. Keep the entries that are real advisories (not just "depends on a vulnerable package") and sort them:
+//    in a shipped package (fails the check), accepted on purpose (see ACCEPTED), or not shipped at all.
+const today = new Date().toISOString().slice(0, 10);
+const ours = [], accepted = [], others = [], used = new Set();
+const describe = (entry, advisories) => `${entry.severity.padEnd(8)} ${entry.name}  ${advisories.map(a => a.title + ' (' + a.url + ')').join('; ')}`;
 for (const entry of Object.values(report.vulnerabilities || {})) {
   const advisories = entry.via.filter(v => typeof v === 'object');
   if (!advisories.length) continue;
   const where = (entry.nodes || []).filter(path => shipped.has(path));
-  const line = `${entry.severity.padEnd(8)} ${entry.name}  ${advisories.map(a => a.title + ' (' + a.url + ')').join('; ')}`;
-  (where.length ? ours : others).push(line);
+  if (!where.length) { others.push(describe(entry, advisories)); continue; }
+  // An advisory is let through only if an ACCEPTED entry names it, this package, and every place it was found.
+  const stillOurs = [];
+  for (const advisory of advisories) {
+    const pass = ACCEPTED.find(a => String(advisory.url).endsWith('/' + a.advisory) && a.package === entry.name);
+    if (pass) used.add(pass);
+    const strays = pass ? where.filter(path => !pass.at.includes(path)) : where;
+    if (!pass) stillOurs.push(advisory);
+    else if (today > pass.until) { stillOurs.push(advisory); ours.push(`         (${pass.advisory} was accepted until ${pass.until}. Look at it again, then renew or remove the entry in ACCEPTED.)`); }
+    else if (strays.length) { stillOurs.push(advisory); ours.push(`         (${pass.advisory} is accepted, but not at: ${strays.join(', ')})`); }
+    else accepted.push(`${describe(entry, [advisory])}\n           accepted until ${pass.until}: ${pass.reason}`);
+  }
+  if (stillOurs.length) ours.unshift(describe(entry, stillOurs));
 }
+const unused = ACCEPTED.filter(a => !used.has(a));
 
 console.log(`Wallet modules enabled: ${enabled.join(', ')}`);
 console.log(`Packages the site ships or builds with: ${shipped.size} of ${Object.keys(lock).length - 1}`);
 if (others.length) console.log(`\nAdvisories in packages the site does NOT ship (for information):\n  ${others.join('\n  ')}`);
+if (accepted.length) console.log(`\nAdvisories in shipped packages that were accepted on purpose (see ACCEPTED in this script):\n  ${accepted.join('\n  ')}`);
+if (unused.length) console.log(`\nEntries in ACCEPTED that are no longer needed and should be removed: ${unused.map(a => a.advisory + ' (' + a.package + ')').join(', ')}`);
 if (ours.length) {
   console.error(`\nAdvisories in packages the site ships or builds with:\n  ${ours.join('\n  ')}`);
   process.exit(1);
 }
-console.log('\nNo advisories in packages the site ships or builds with.');
+console.log(accepted.length ? '\nNo advisories in packages the site ships or builds with, other than the accepted ones above.'
+  : '\nNo advisories in packages the site ships or builds with.');

@@ -1,0 +1,68 @@
+# Runs the project's own checks on every push and pull request:
+#   - the contract's tests, formatting and lints
+#   - the check that the web page's greeting filter refuses everything the contract's filter refuses
+#   - a build of the web app, exactly as the host builds it
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# The jobs only read the repository.
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: Contract (cargo test)
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned to an exact commit, so a moved version tag can't change what runs here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # rust-toolchain.toml selects the Rust version and its tools; rustup installs them on first use.
+      - name: Formatting
+        run: cargo fmt --check
+      - name: Lints
+        run: cargo clippy --all-targets -- -D warnings
+      # Includes the book of test greetings (contracts/arbor/src/greetings.txt) and 60,000 random inputs.
+      - name: Tests
+        run: cargo test
+
+  filters:
+    name: Page filter agrees with contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # Reads files only: nothing is installed and no network is needed.
+      - run: node tools/check-filters.mjs
+
+  site:
+    name: Web app builds
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prototype
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # "npm ci" installs exactly what package-lock.json says and fails if it disagrees with package.json.
+      # prototype/.npmrc turns install scripts off, so no package gets to run code here.
+      - run: npm ci
+      - run: npm run build

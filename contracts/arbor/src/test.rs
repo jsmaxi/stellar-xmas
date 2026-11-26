@@ -8,16 +8,21 @@ use soroban_sdk::testutils::storage::{Instance as _, Persistent as _};
 use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
 use soroban_sdk::Event as _;
 use std::string::String as Text;
+use std::vec::Vec as List;
 
 /// 18 December 2026, midnight UTC. A week to go, and the tree is open.
 const ADVENT: u64 = 1_797_552_000;
+/// 26 November 2026, midnight UTC. Planting weather, but not yet charting weather.
+const PLANTING_DAY: u64 = 1_795_651_200;
 
 /// Plants a fresh tree a week before Christmas, in a world where everybody signs whatever they are handed.
+/// The gardener's star is already at the top, so every tree starts with one.
 fn plant<'a>() -> (Env, ArborStellarisClient<'a>) {
     let env = Env::default();
     env.mock_all_auths();
     env.ledger().set_timestamp(ADVENT);
-    let tree = env.register(ArborStellaris, ());
+    let gardener = Address::generate(&env);
+    let tree = env.register(ArborStellaris, (gardener,));
     let client = ArborStellarisClient::new(&env, &tree);
     (env, client)
 }
@@ -27,12 +32,12 @@ fn say(env: &Env, text: &str) -> String {
 }
 
 /// What the proofreading elf makes of a greeting: nothing at all, or a lump of coal.
-fn verdict(env: &Env, text: &str) -> Option<Coal> {
-    proofread(&say(env, text)).err()
+fn verdict(text: &str) -> Option<Coal> {
+    read_closely(text.as_bytes()).err()
 }
 
 /// A new elf tries to hang this greeting on this branch.
-fn hang(env: &Env, tree: &ArborStellarisClient, place: u32, text: &str) -> Result<u32, Coal> {
+fn hang_on(env: &Env, tree: &ArborStellarisClient, place: u32, text: &str) -> Result<u32, Coal> {
     match tree.try_chart(&Address::generate(env), &place, &0, &say(env, text)) {
         Ok(Ok(count)) => Ok(count),
         Err(Ok(coal)) => Err(coal),
@@ -41,22 +46,91 @@ fn hang(env: &Env, tree: &ArborStellarisClient, place: u32, text: &str) -> Resul
 }
 
 // ---------------------------------------------------------------------------------------------------------
+//  Planting
+// ---------------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_gardener_tops_the_tree() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(PLANTING_DAY);
+    let gardener = Address::generate(&env);
+    let id = env.register(ArborStellaris, (gardener.clone(),));
+    let tree = ArborStellarisClient::new(&env, &id);
+
+    // The star at the top went up with the tree, November or not. (On the real network the gardener has
+    // to sign for the planting. In here, planting a test tree always counts as signed, so that part can
+    // only be tried on a real network.)
+    assert_eq!(tree.count(), 1);
+    assert_eq!(tree.star_of(&gardener), Some(0));
+    assert_eq!(
+        tree.star(&0),
+        Some(Star {
+            place: 0,
+            author: gardener.clone(),
+            greeting: say(&env, FROM_THE_TOP),
+            glow: 0,
+            charted_at: PLANTING_DAY,
+        })
+    );
+
+    // And that is all the gardener gets: one star, like everybody else, and no second helping.
+    env.ledger().set_timestamp(ADVENT);
+    assert_eq!(
+        tree.try_chart(&gardener, &1, &0, &say(&env, "One more for me")),
+        Err(Ok(Coal::OneStarEach))
+    );
+    // Nobody else gets the top either.
+    assert_eq!(
+        hang_on(&env, &tree, 0, "I fancy the crown"),
+        Err(Coal::BranchTaken)
+    );
+}
+
+#[test]
+fn the_greeting_from_the_top_passes_its_own_proofreading() {
+    assert_eq!(verdict(FROM_THE_TOP), None);
+}
+
+#[test]
+fn not_a_star_before_december() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(PLANTING_DAY);
+    let id = env.register(ArborStellaris, (Address::generate(&env),));
+    let tree = ArborStellarisClient::new(&env, &id);
+
+    assert!(!tree.is_open());
+    assert_eq!(hang_on(&env, &tree, 5, "Am I early?"), Err(Coal::TooEarly));
+
+    // 23:59:59 on 30 November: still too early.
+    env.ledger().set_timestamp(FIRST_CALL - 1);
+    assert!(!tree.is_open());
+    assert_eq!(hang_on(&env, &tree, 5, "Now?"), Err(Coal::TooEarly));
+
+    // Midnight. December. Go.
+    env.ledger().set_timestamp(FIRST_CALL);
+    assert!(tree.is_open());
+    assert_eq!(hang_on(&env, &tree, 5, "First of December!"), Ok(2));
+}
+
+// ---------------------------------------------------------------------------------------------------------
 //  Hanging stars
 // ---------------------------------------------------------------------------------------------------------
 
 #[test]
-fn the_first_star_goes_up() {
+fn a_star_goes_up() {
     let (env, tree) = plant();
     let elf = Address::generate(&env);
 
-    assert_eq!(tree.count(), 0);
+    assert_eq!(tree.count(), 1);
     assert_eq!(tree.star(&7), None);
     assert_eq!(tree.star_of(&elf), None);
 
     let up = tree.chart(&elf, &7, &1, &say(&env, "Warm wishes"));
 
-    assert_eq!(up, 1);
-    assert_eq!(tree.count(), 1);
+    assert_eq!(up, 2);
+    assert_eq!(tree.count(), 2);
     assert_eq!(tree.star_of(&elf), Some(7));
     assert_eq!(
         tree.star(&7),
@@ -80,28 +154,28 @@ fn every_new_star_twinkles() {
 
     tree.chart(&elf, &42, &2, &say(&env, "Merry Christmas, everyone"));
 
+    // The announcement carries the words too, so the tree could be drawn again from announcements alone.
     let twinkle = Twinkle {
         author: elf,
         place: 42,
         glow: 2,
+        greeting: say(&env, "Merry Christmas, everyone"),
     };
     assert_eq!(env.events().all(), [twinkle.to_xdr(&env, &tree.address)]);
 }
 
 #[test]
 fn nobody_hangs_a_star_in_your_name() {
-    // No mock signatures here: this is a world where signatures have to be real, and nobody gave one.
-    let env = Env::default();
-    env.ledger().set_timestamp(ADVENT);
-    let id = env.register(ArborStellaris, ());
-    let tree = ArborStellarisClient::new(&env, &id);
+    let (env, tree) = plant();
+    // From here on signatures have to be real, and nobody gives one.
+    env.set_auths(&[]);
     let elf = Address::generate(&env);
 
     assert!(tree
-        .try_chart(&elf, &0, &0, &say(&env, "Warm wishes"))
+        .try_chart(&elf, &9, &0, &say(&env, "Warm wishes"))
         .is_err());
-    assert_eq!(tree.count(), 0);
-    assert_eq!(tree.star(&0), None);
+    assert_eq!(tree.count(), 1);
+    assert_eq!(tree.star(&9), None);
 }
 
 #[test]
@@ -111,7 +185,7 @@ fn one_star_each_and_one_star_per_branch() {
     tree.chart(&early_bird, &3, &0, &say(&env, "First!"));
 
     // Somebody else fancies the same branch.
-    assert_eq!(hang(&env, &tree, 3, "Second!"), Err(Coal::BranchTaken));
+    assert_eq!(hang_on(&env, &tree, 3, "Second!"), Err(Coal::BranchTaken));
 
     // The early bird fancies a second star.
     assert_eq!(
@@ -120,7 +194,7 @@ fn one_star_each_and_one_star_per_branch() {
     );
 
     // Nothing changed.
-    assert_eq!(tree.count(), 1);
+    assert_eq!(tree.count(), 2);
     assert_eq!(tree.star(&4), None);
     assert_eq!(tree.star(&3).unwrap().greeting, say(&env, "First!"));
 }
@@ -128,14 +202,14 @@ fn one_star_each_and_one_star_per_branch() {
 #[test]
 fn the_tree_has_a_top_and_a_bottom() {
     let (env, tree) = plant();
-    assert_eq!(hang(&env, &tree, 0, "Up at the crown"), Ok(1));
-    assert_eq!(hang(&env, &tree, 999, "Down by the presents"), Ok(2));
+    assert_eq!(hang_on(&env, &tree, 1, "Just under the crown"), Ok(2));
+    assert_eq!(hang_on(&env, &tree, 999, "Down by the presents"), Ok(3));
     assert_eq!(
-        hang(&env, &tree, 1_000, "Somewhere over the fence"),
+        hang_on(&env, &tree, 1_000, "Somewhere over the fence"),
         Err(Coal::NoSuchBranch)
     );
     assert_eq!(
-        hang(&env, &tree, u32::MAX, "On the moon"),
+        hang_on(&env, &tree, u32::MAX, "On the moon"),
         Err(Coal::NoSuchBranch)
     );
 }
@@ -145,12 +219,13 @@ fn starlight_comes_in_three_flavours() {
     let (env, tree) = plant();
     for glow in 0..3 {
         let elf = Address::generate(&env);
-        tree.chart(&elf, &glow, &glow, &say(&env, "Shine on"));
-        assert_eq!(tree.star(&glow).unwrap().glow, glow);
+        let place = 10 + glow;
+        tree.chart(&elf, &place, &glow, &say(&env, "Shine on"));
+        assert_eq!(tree.star(&place).unwrap().glow, glow);
     }
     let elf = Address::generate(&env);
     assert_eq!(
-        tree.try_chart(&elf, &10, &3, &say(&env, "Ultraviolet, please")),
+        tree.try_chart(&elf, &20, &3, &say(&env, "Ultraviolet, please")),
         Err(Ok(Coal::UnknownGlow))
     );
 }
@@ -163,17 +238,20 @@ fn the_elves_go_home_after_the_sixth_of_january() {
     // 23:59:59 on 6 January: still time for one more.
     env.ledger().set_timestamp(LAST_CALL - 1);
     assert!(tree.is_open());
-    assert_eq!(hang(&env, &tree, 1, "Just made it"), Ok(1));
+    assert_eq!(hang_on(&env, &tree, 1, "Just made it"), Ok(2));
 
     // Midnight.
     env.ledger().set_timestamp(LAST_CALL);
     assert!(!tree.is_open());
-    assert_eq!(hang(&env, &tree, 2, "Too late?"), Err(Coal::SeasonIsOver));
+    assert_eq!(
+        hang_on(&env, &tree, 2, "Too late?"),
+        Err(Coal::SeasonIsOver)
+    );
 
     // The stars that made it are still there to read, next year and the one after.
     env.ledger().set_timestamp(LAST_CALL + 60 * 60 * 24 * 365);
     assert_eq!(tree.star(&1).unwrap().greeting, say(&env, "Just made it"));
-    assert_eq!(tree.count(), 1);
+    assert_eq!(tree.count(), 2);
 }
 
 #[test]
@@ -187,7 +265,7 @@ fn a_full_tree_takes_no_more() {
     assert_eq!(tree.count(), 1_000);
     assert!(!tree.is_open());
     assert_eq!(
-        hang(&env, &tree, 5, "Room for one more?"),
+        hang_on(&env, &tree, 5, "Room for one more?"),
         Err(Coal::TreeIsFull)
     );
 }
@@ -199,11 +277,12 @@ fn a_full_tree_takes_no_more() {
 #[test]
 fn stars_come_by_the_armful() {
     let (env, tree) = plant();
-    for place in [0, 5, 24, 25, 30, 999] {
-        hang(&env, &tree, place, "Ho ho ho").unwrap();
+    // The gardener's star is at 0 already.
+    for place in [5, 24, 25, 30, 999] {
+        hang_on(&env, &tree, place, "Ho ho ho").unwrap();
     }
 
-    let places = |from: u32, how_many: u32| -> std::vec::Vec<u32> {
+    let places = |from: u32, how_many: u32| -> List<u32> {
         tree.stars(&from, &how_many)
             .iter()
             .map(|star| star.place)
@@ -233,6 +312,8 @@ fn the_rules_are_on_the_door() {
             shortest: 3,
             longest: 140,
             glows: 3,
+            // 1 December 2026, 00:00:00 UTC.
+            first_call: 1_796_083_200,
             // 7 January 2027, 00:00:00 UTC.
             last_call: 1_799_280_000,
         }
@@ -255,15 +336,16 @@ fn watering_keeps_the_tree_green() {
     let elf = Address::generate(&env);
     tree.chart(&elf, &3, &0, &say(&env, "Do not let me dry out"));
 
-    // A new star is paid up for a season...
+    // A new star is paid up for a season, and so is the one at the top...
     assert_eq!(days_left(Shelf::Star(3)), A_SEASON_OF_LEDGERS);
     assert_eq!(days_left(Shelf::StarOf(elf.clone())), A_SEASON_OF_LEDGERS);
-    // ...but whoever hangs it is not handed the bill for the whole tree.
+    assert_eq!(days_left(Shelf::Star(0)), A_SEASON_OF_LEDGERS);
+    // ...but whoever hangs a star is not handed the bill for the whole tree.
     assert_eq!(tree_days_left(), freshly_planted);
     assert!(freshly_planted < the_most);
 
     // Along comes somebody with a watering can. No signature needed, and bare branches do not count.
-    assert_eq!(tree.water(&0, &25), 1);
+    assert_eq!(tree.water(&0, &25), 2);
     assert_eq!(days_left(Shelf::Star(3)), the_most);
     assert_eq!(days_left(Shelf::StarOf(elf.clone())), the_most);
     assert_eq!(tree_days_left(), the_most);
@@ -275,7 +357,7 @@ fn watering_keeps_the_tree_green() {
     assert_eq!(tree_days_left(), the_most - a_while);
 
     // ...until the next watering.
-    assert_eq!(tree.water(&0, &25), 1);
+    assert_eq!(tree.water(&0, &25), 2);
     assert_eq!(days_left(Shelf::Star(3)), the_most);
     assert_eq!(days_left(Shelf::StarOf(elf)), the_most);
     assert_eq!(tree_days_left(), the_most);
@@ -287,95 +369,130 @@ fn watering_keeps_the_tree_green() {
 
 // ---------------------------------------------------------------------------------------------------------
 //  The proofreading elf
+//
+//  Most of what the elf is tested on lives in greetings.txt, next to this file. The web page's filter is
+//  checked against the same book (tools/check-filters.mjs), so the two cannot drift apart without a test
+//  somewhere going red.
 // ---------------------------------------------------------------------------------------------------------
 
-#[test]
-fn nice_greetings_go_straight_up() {
-    let env = Env::default();
-    for nice in [
-        "Warm wishes",
-        "Joy",
-        "Merry Christmas from Lisbon!",
-        "Feliz Navidad, próspero año y felicidad",
-        "Joyeux Noël à tous, bisous",
-        "Frohe Weihnachten, Grüße aus Köln",
-        "Wesołych Świąt!",
-        "С Рождеством и Новым годом!",
-        "メリークリスマス",
-        "🎄✨ Peace on Earth ✨🎄",
-        "Peace on Earth & goodwill 2 all",
-        "See you at 5.30pm by the tree",
-        "Kisses from the U.K.",
-        "Merry Christmas.Love you all",
-        "Joy.Come home soon",
-        "me @ home for the holidays",
-        "Class of 2026, assemble",
-        // Words that only look rude if you squint, or if you only speak English.
-        "Scunthorpe says hi",
-        "Shiitake soup for everyone",
-        "Mother-father, I love you both",
-        "Rakshit, Dikshit and Akshit wish you joy",
-        "God jul! Slut på året, full fart framåt",
-        "Mange kys fra Danmark",
-        "Cazo de chocolate caliente",
-        "As you wish, glass half full",
-        // The ones that nearly made the naughty list, until somebody pointed out what else they mean.
-        "The ox and ass kept time, pa rum pum pum",
-        "Skänk en tanke till de ensamma i jul",
-        "Till sluts kom julen, hurra!",
-        "Jag fick en fin julklapp",
-        "En ny pute til sofaen, god jul",
-        "Husk at putte gaver under træet",
-        "Kurve og hjerter på juletreet",
-        "Saya suka Natal dan Tahun Baru",
-        "kkkkk Feliz Natal, galera",
-        "Fromage râpé et vin chaud",
-        "Pique-nique sous le sapin",
-        "La hora de los regalos",
-        "O veado e o Pai Natal",
-        "Buon Natale da Troia",
-        "Wesołych Świąt, chodź do nas",
-        "С неба звезда, хлеба и мира всем",
-        "Застрахуй ёлку от кота",
-        "Весела Коледа от нашия уеб сайт",
-        "Педикюр, мандарины и оливье",
-        "Merry Christmas from Porn and family",
-        "Hyvää joulua, Metropolia AMK",
-        "Love from Jung Gook, Randi and Kike",
-        "Greetings from Pula and Lund",
-        "Nazira and Nazim send love",
-        "Dick Van Dyke marathon tonight",
-        "Go Die Hard, best Xmas film ever",
-        "The cock crows on Christmas morn",
-        "Sniggering by the fire with cocoa",
-        "Spick and span for Santa",
-        "Fodder for the reindeer",
-        "xoxo to all of you",
-        "10 9 8 7 6 5 4 3 2 1 Happy New Year",
-        "Shop local. Top of the tree to you!",
-        // A public address is fine. It is public.
-        "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
-    ] {
-        assert_eq!(verdict(&env, nice), None, "the elf turned away: {nice}");
+const THE_BOOK: &str = include_str!("greetings.txt");
+
+/// Every greeting in the book that carries one of these verdicts.
+fn pages_marked(verdicts: &[&str]) -> List<Text> {
+    let mut pages = List::new();
+    for line in THE_BOOK.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (verdict, greeting) = line
+            .split_once(" | ")
+            .unwrap_or_else(|| panic!("a line in the book has no verdict: {line}"));
+        if verdicts.contains(&verdict) {
+            pages.push(spell_out(greeting));
+        }
+    }
+    assert!(
+        !pages.is_empty(),
+        "nothing in the book is marked {verdicts:?}"
+    );
+    pages
+}
+
+/// Turns the book's \u{HEX} notes back into the characters they stand for.
+fn spell_out(written: &str) -> Text {
+    let mut spelled = Text::new();
+    let mut rest = written;
+    while let Some(at) = rest.find("\\u{") {
+        let (plain, note) = rest.split_at(at);
+        let end = note.find('}').expect("a \\u{ in the book is never closed");
+        let code = u32::from_str_radix(&note[3..end], 16).expect("not a number in \\u{}");
+        spelled.push_str(plain);
+        spelled.push(char::from_u32(code).expect("no such character"));
+        rest = &note[end + 1..];
+    }
+    spelled + rest
+}
+
+/// Checks that every greeting with these marks in the book gets this verdict from the elf.
+fn the_elf_says(marks: &[&str], expected: Option<Coal>) {
+    for page in pages_marked(marks) {
+        assert_eq!(verdict(&page), expected, "greeting: {page:?}");
     }
 }
 
 #[test]
-fn not_too_quiet_and_not_too_chatty() {
+fn every_page_of_the_book_has_a_verdict_the_elf_knows() {
+    let known = [
+        "fine",
+        "page",
+        "TooQuiet",
+        "Scribble",
+        "Naughty",
+        "NoAdverts",
+        "KeepYourSecrets",
+    ];
+    let mut pages = 0;
+    for line in THE_BOOK.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let verdict = line.split_once(" | ").map(|(verdict, _)| verdict);
+        assert!(
+            verdict.is_some_and(|verdict| known.contains(&verdict)),
+            "a line in the book has no verdict the elf knows: {line}"
+        );
+        pages += 1;
+    }
+    assert!(pages > 150, "the book has lost pages: only {pages} left");
+}
+
+#[test]
+fn nice_greetings_go_straight_up() {
+    // "page" greetings are ones only the web page turns away. The elf has no quarrel with them.
+    the_elf_says(&["fine", "page"], None);
+}
+
+#[test]
+fn scribbles_are_sent_back() {
+    the_elf_says(&["Scribble"], Some(Coal::Scribble));
+
+    // Bytes that are not text at all: half an emoji.
+    assert_eq!(read_closely(&[0xF0, 0x9F, 0x8E]), Err(Coal::Scribble));
+    // The same through the front door, where the greeting arrives in the ledger's own wrapping.
     let env = Env::default();
-    assert_eq!(verdict(&env, ""), Some(Coal::TooQuiet));
-    assert_eq!(verdict(&env, "Yo"), Some(Coal::TooQuiet));
-    assert_eq!(verdict(&env, "Yo!"), None);
+    let half_a_tree = String::from_bytes(&env, &[0xF0, 0x9F, 0x8E]);
+    assert_eq!(proofread(&half_a_tree), Err(Coal::Scribble));
+}
+
+#[test]
+fn the_naughty_list_is_checked_twice() {
+    the_elf_says(&["Naughty"], Some(Coal::Naughty));
+}
+
+#[test]
+fn a_tree_is_not_a_noticeboard() {
+    the_elf_says(&["NoAdverts"], Some(Coal::NoAdverts));
+}
+
+#[test]
+fn secret_keys_stay_secret() {
+    the_elf_says(&["KeepYourSecrets"], Some(Coal::KeepYourSecrets));
+}
+
+#[test]
+fn not_too_quiet_and_not_too_chatty() {
+    the_elf_says(&["TooQuiet"], Some(Coal::TooQuiet));
+    assert_eq!(verdict(""), Some(Coal::TooQuiet));
 
     // "ho ho ho ... ho": 46 times "ho " and one last "ho" is exactly 140 bytes.
     let jolly = Text::from("ho ").repeat(46) + "ho";
     assert_eq!(jolly.len(), 140);
-    assert_eq!(verdict(&env, &jolly), None);
-    assert_eq!(verdict(&env, &(jolly + "!")), Some(Coal::TooChatty));
+    assert_eq!(verdict(&jolly), None);
+    assert_eq!(verdict(&(jolly + "!")), Some(Coal::TooChatty));
 
     // The limit counts bytes, not letters: 70 two-byte letters fit, 71 do not.
-    assert_eq!(verdict(&env, &"é".repeat(70)), None);
-    assert_eq!(verdict(&env, &"é".repeat(71)), Some(Coal::TooChatty));
+    assert_eq!(verdict(&"é".repeat(70)), None);
+    assert_eq!(verdict(&"é".repeat(71)), Some(Coal::TooChatty));
 
     // A full page of anything is still read to the end without the elf running out of paper.
     for letter in ["ß", "Я", "Ё", "🎄", "!", "x", "7", "ok ", "ъ-"] {
@@ -383,166 +500,150 @@ fn not_too_quiet_and_not_too_chatty() {
         if page.ends_with(' ') {
             page.pop();
         }
-        assert_eq!(verdict(&env, &page), None, "a page of {letter:?}");
+        assert_eq!(verdict(&page), None, "a page of {letter:?}");
     }
+
+    // Too long is too long even before anybody looks at what it says.
+    let env = Env::default();
+    let an_essay = say(&env, &"blah ".repeat(60));
+    assert_eq!(proofread(&an_essay), Err(Coal::TooChatty));
 }
 
 #[test]
-fn scribbles_are_sent_back() {
-    let env = Env::default();
-    for scribble in [
-        "Merry\nChristmas",
-        "Merry\r\nChristmas",
-        "Merry\tChristmas",
-        " Merry Christmas",
-        "Merry Christmas ",
-        "Merry  Christmas",
-        "Merry\u{0}Christmas",
-        "Merry\u{85}Christmas",
-        // Text that claims to run backwards, a favourite of people hiding things.
-        "Merry \u{202E}samtsirhC",
-        "Merry \u{2066}Christmas\u{2069}",
-    ] {
-        assert_eq!(
-            verdict(&env, scribble),
-            Some(Coal::Scribble),
-            "the elf let through: {scribble:?}"
-        );
+fn no_scribble_can_knock_the_elf_over() {
+    // The tree can never be mended, so the elf must cope with anything at all without falling off its
+    // stool. Here it reads forty thousand greetings made of rubbish. Any verdict will do. Falling over
+    // (a panic) would not: on the real tree that turns somebody's honest greeting into a failed transaction.
+    let mut seed: u64 = 0x2026_1225;
+    let mut roll = |sides: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % sides as u64) as usize
+    };
+    let scraps = [
+        "a",
+        "s",
+        "S",
+        "ss",
+        "A",
+        "é",
+        "É",
+        "ß",
+        "я",
+        "Я",
+        "ё",
+        "й",
+        "ı",
+        "İ",
+        "🎄",
+        "🏴",
+        "中",
+        "한",
+        "ไ",
+        "ก็",
+        " ",
+        "  ",
+        ".",
+        "-",
+        "_",
+        "*",
+        "!",
+        "@",
+        "$",
+        "0",
+        "1",
+        "3",
+        "5",
+        "7",
+        "9",
+        "fuck",
+        "shit",
+        "sss",
+        "kurw",
+        "пизд",
+        "хуй",
+        "kill",
+        "yourself",
+        "http://",
+        "www.",
+        ".com",
+        ".io",
+        "t.me/",
+        "bob@",
+        "G",
+        "GA",
+        "SA",
+        "CA",
+        "MA",
+        "ABCDEFGH234567",
+        "\n",
+        "\t",
+        "\u{0}",
+        "\u{85}",
+        "\u{A0}",
+        "\u{AD}",
+        "\u{300}",
+        "\u{301}",
+        "\u{200B}",
+        "\u{200C}",
+        "\u{200D}",
+        "\u{202E}",
+        "\u{2066}",
+        "\u{2800}",
+        "\u{3000}",
+        "\u{3164}",
+        "\u{FE0F}",
+        "\u{FEFF}",
+        "\u{FFFD}",
+        "\u{E0067}",
+        "\u{E007F}",
+        "\u{E000}",
+        "\u{10FFFF}",
+    ];
+
+    for _ in 0..20_000 {
+        // Scraps of real writing, glued together any old how...
+        let mut rubbish = Text::new();
+        for _ in 0..roll(48) {
+            rubbish.push_str(scraps[roll(scraps.len())]);
+        }
+        let _ = read_closely(rubbish.as_bytes());
+        // ...and the same torn off at a random byte, which may leave half a letter at the end.
+        let torn = &rubbish.as_bytes()[..roll(rubbish.len() + 1)];
+        let _ = read_closely(torn);
+
+        // And bytes that were never writing in the first place.
+        let noise: List<u8> = (0..roll(160)).map(|_| roll(256) as u8).collect();
+        let _ = read_closely(&noise);
     }
 
-    // Bytes that are not text at all: half an emoji.
-    let half_a_tree = String::from_bytes(&env, &[0xF0, 0x9F, 0x8E]);
-    assert_eq!(proofread(&half_a_tree), Err(Coal::Scribble));
-}
-
-#[test]
-fn the_naughty_list_is_checked_twice() {
-    let env = Env::default();
-    for naughty in [
-        "what the fuck",
-        "FUCK this tree",
-        "Fuuuuuck yeah",
-        "f.u.c.k",
-        "f*ck it",
-        "motherfucker",
-        "motherf*cker",
-        "sh1t happens",
-        "oh sh!t",
-        "$hit",
-        "you absolute bitch",
-        "feeling bitchy",
-        "a55hole",
-        "kurwa mac",
-        "nie pierdol",
-        "puta madre",
-        "eres un cabrón",
-        "enculé",
-        "MERDE alors",
-        "Scheiße!",
-        "сука",
-        "СУКА",
-        "Полный пиздец",
-        "ебаный насос",
-        "go kill yourself",
-        "Heil Hitler",
-        "sieg, heil",
-        "what a pussy",
-        "p0rno for all",
-        "wank off",
-        "hitler did nothing wrong",
-        "nazis welcome",
-        "dirty wetbacks",
-        "ch1nks",
-        "suck my baubles",
-        "piss off, Santa",
-        "go hang yourself",
-        "blow job",
-        "maricón el último",
-        "la chingada",
-        "va te faire enculer",
-        "nique ta mère",
-        "du Schlampe",
-        "fick dich",
-        "porco dio",
-        "che minchia vuoi",
-        "ty skurwysynu",
-        "zajebany dzień",
-        "chujowy prezent",
-        "kankerlijer",
-        "orospucocugu",
-        "seni sikerim",
-        "иди нахуй",
-        "заебали все",
-        "ты мудак",
-        "долбоёб",
-        "пидорасы",
-        "говно, а не ёлка",
-        "бля",
-        "cyka blyat",
-    ] {
-        assert_eq!(
-            verdict(&env, naughty),
-            Some(Coal::Naughty),
-            "the elf let through: {naughty}"
-        );
+    // Keys and addresses are found by their length, so try every length around the ones that matter.
+    for start in ["S", "G", "C", "M", "SA", "GA", "CA", "MA"] {
+        for length in 50..75 {
+            let nearly_a_key = Text::from(start) + &"A".repeat(length - start.len());
+            let _ = read_closely(nearly_a_key.as_bytes());
+        }
     }
-}
-
-#[test]
-fn a_tree_is_not_a_noticeboard() {
-    let env = Env::default();
-    for advert in [
-        "Visit https://stars.example now",
-        "HTTP://SHOUTING.EXAMPLE",
-        "WWW.SANTA-GIFTS for deals",
-        "join t.me/freexlm",
-        "cheap stars at cheapstars.xyz",
-        "free XLM at stellar-gifts.io!",
-        "Trade on Moon.Exchange today",
-        "write me santa@northpole.com",
-        "ping bob@mail.de please",
-        "cheapstars.top",
-        "win big at lucky.vip",
-        "gifts.shop has it all",
-    ] {
-        assert_eq!(
-            verdict(&env, advert),
-            Some(Coal::NoAdverts),
-            "the elf let through: {advert}"
-        );
-    }
-}
-
-#[test]
-fn secret_keys_stay_secret() {
-    let env = Env::default();
-    // Shaped like a secret key: an S and 55 more characters from A-Z and 2-7. (Not a real one.)
-    let key = Text::from("S") + &"A7".repeat(27) + "Q";
-    assert_eq!(key.len(), 56);
-
-    assert_eq!(verdict(&env, &key), Some(Coal::KeepYourSecrets));
-    assert_eq!(
-        verdict(&env, &(Text::from("my key is ") + &key + ", enjoy")),
-        Some(Coal::KeepYourSecrets)
-    );
-    // One character more or less and it is not a key, just a very odd greeting.
-    assert_eq!(verdict(&env, &(key.clone() + "Z")), None);
-    assert_eq!(verdict(&env, &key[..55]), None);
 }
 
 #[test]
 fn coal_is_handed_out_at_the_door() {
     // The same checks, through the front door: a refused greeting leaves no trace on the tree.
     let (env, tree) = plant();
-    assert_eq!(hang(&env, &tree, 1, "Yo"), Err(Coal::TooQuiet));
+    assert_eq!(hang_on(&env, &tree, 1, "Yo"), Err(Coal::TooQuiet));
     assert_eq!(
-        hang(&env, &tree, 1, "Merry\nChristmas"),
+        hang_on(&env, &tree, 1, "Merry\nChristmas"),
         Err(Coal::Scribble)
     );
-    assert_eq!(hang(&env, &tree, 1, "sh1t happens"), Err(Coal::Naughty));
-    assert_eq!(hang(&env, &tree, 1, "cheapstars.xyz"), Err(Coal::NoAdverts));
-    assert_eq!(tree.count(), 0);
+    assert_eq!(hang_on(&env, &tree, 1, "fu\u{200B}ck"), Err(Coal::Scribble));
+    assert_eq!(hang_on(&env, &tree, 1, "sh1t happens"), Err(Coal::Naughty));
+    assert_eq!(
+        hang_on(&env, &tree, 1, "cheapstars.xyz"),
+        Err(Coal::NoAdverts)
+    );
+    assert_eq!(tree.count(), 1);
     assert_eq!(tree.star(&1), None);
 
-    assert_eq!(hang(&env, &tree, 1, "Shiitake soup for everyone"), Ok(1));
+    assert_eq!(hang_on(&env, &tree, 1, "Shiitake soup for everyone"), Ok(2));
 }
