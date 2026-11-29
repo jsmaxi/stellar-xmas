@@ -10,6 +10,9 @@ const TINTS = [
   { name: 'Amber', rgb: '227,184,102' }, { name: 'Ivory', rgb: '241,232,212' }, { name: 'Frost', rgb: '169,196,232' },
   { name: 'Ember', rgb: '238,142,114' }, { name: 'Spruce', rgb: '159,211,168' }, { name: 'Plum', rgb: '212,174,234' },
 ];
+// How many brightenings make a star as bright as it gets on the tree. More still count, and still show in
+// the number beside the greeting; the star just doesn't grow any further. (See `lit` in draw.)
+const FULLY_LIT = 10, LIT_AT_FULL = 1 - Math.exp(-FULLY_LIT / 4);
 const POOL = [
   'Merry Christmas from Lisbon', 'Peace and low fees to all', 'Happy holidays, builders', 'God jul från Stockholm',
   'Feliz Natal a todos', 'Frohe Weihnachten aus Berlin', 'Joyeux Noël à toute la communauté', 'Buone feste a tutti',
@@ -85,8 +88,8 @@ function sampleTree({ seed, count }) {
   for (let k = 0; k < count; k++) {
     const r = rnd();
     const e = { slot: order[k], msg: POOL[Math.floor(rnd() * POOL.length)], addr: fakeAddr(), tint: r < 0.24 ? 0 : r < 0.62 ? 1 : r < 0.8 ? 2 : r < 0.88 ? 3 : r < 0.95 ? 4 : 5, mag: 0.75 + Math.pow(rnd(), 2.2) * 1.1, at: Date.now() - (count - k) * 47 * 60000 };
-    // The largest of the invented stars have been brightened, by up to thirty invented wallets.
-    e.shine = e.mag > 1.3 ? 1 + Math.round((e.mag - 1.3) / 0.55 * 30) : 0;
+    // The largest of the invented stars have been brightened, by up to a dozen invented wallets.
+    e.shine = e.mag > 1.3 ? 1 + Math.round((e.mag - 1.3) / 0.55 * 11) : 0;
     stars.set(e.slot, e); arrivals.push(e);
   }
   return { stars, arrivals };
@@ -318,9 +321,10 @@ function draw(time) {
     const tw = still ? 1 : 0.84 + 0.16 * Math.sin(time * (1.1 + (i % 7) * 0.23) + i * 12.9898);
     const alpha = (0.14 + 0.86 * Math.pow(z, 1.4)) * tw * (placing ? 0.55 : 1);
     // A star somebody has brightened is a little larger, has a wider halo and grows four rays. All three
-    // grow with the number of wallets that brightened it and level off, so no star drowns its neighbours:
-    // `lit` is 0 for none, about 0.1 for one, 0.5 for six, and never quite 1.
-    const lit = e.shine > 0 ? 1 - Math.exp(-e.shine / 8) : 0;
+    // grow with the number of wallets that brightened it, the first few counting for most, and stop at
+    // FULLY_LIT, so no star drowns its neighbours: `lit` is 0 for none, about a quarter for one, a little
+    // over half for three, three quarters for five, and 1 from ten on.
+    const lit = e.shine > 0 ? Math.min(1, (1 - Math.exp(-e.shine / 4)) / LIT_AT_FULL) : 0;
     const r = (0.9 + e.mag * 1.15) * (0.42 + 0.9 * z) * scale * (1 + 0.25 * lit);
     ctx.fillStyle = 'rgb(' + TINTS[e.tint].rgb + ')';
     if (e.mag > 1.1 || lit) { ctx.globalAlpha = alpha * (0.1 + 0.12 * lit); ctx.beginPath(); ctx.arc(sx[i], sy[i], r * (2.8 + lit), 0, TAU); ctx.fill(); }
