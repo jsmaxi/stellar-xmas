@@ -118,6 +118,9 @@ let W = 0, H = 0, DPR = 1;
 const view = { cx: 0, top: 0, hc: 0, ready: false };
 const sx = new Float32Array(N), sy = new Float32Array(N), sz = new Float32Array(N);
 let rot = 0.6, vel = 0, rotGoal = null, dragging = false;
+// Which way the tree turns when left alone: 1 or -1. It starts one way and, after that, keeps going whichever
+// way the visitor last turned it.
+let spin = 1;
 let hover = null, selected = null, chosen = null, step = null, mine = null, labelKey = '';
 let cardKey = '', emptyShown = false, burst = null;
 
@@ -444,7 +447,7 @@ function frame(now) {
       if (Math.abs(d) < 0.002) rotGoal = null;
     } else {
       const paused = still || hover !== null || selected !== null || step === 'place' || step === 'sign' || step === 'sending';
-      vel += ((paused ? 0 : 0.07) - vel) * Math.min(1, dt * 2);
+      vel += ((paused ? 0 : 0.07 * spin) - vel) * Math.min(1, dt * 2);
       rot += vel * dt;
     }
   }
@@ -462,9 +465,9 @@ function nearest(x, y, wantEmpty, reach) {
   return best;
 }
 
-let downX = 0, lastX = 0, moved = 0;
+let downX = 0, lastX = 0, moved = 0, drift = 0;
 sky.addEventListener('pointerdown', e => {
-  dragging = true; rotGoal = null; downX = lastX = e.clientX; moved = 0;
+  dragging = true; rotGoal = null; downX = lastX = e.clientX; moved = 0; drift = 0;
   sky.setPointerCapture(e.pointerId); sky.classList.add('dragging');
 });
 sky.addEventListener('pointermove', e => {
@@ -474,6 +477,9 @@ sky.addEventListener('pointermove', e => {
     // larger angle carries the near side to the left, hence the minus signs.) Letting go keeps it turning
     // the same way for a moment.
     if (moved > 4) { rot -= dx * 0.006; vel = Math.max(-3, Math.min(3, -dx * 0.36)); hover = null; }
+    // Which way the finger has been heading lately, smoothed, so a wobble at the very end of a drag doesn't
+    // count as changing direction.
+    drift = drift * 0.6 + dx * 0.4;
     return;
   }
   if (e.pointerType === 'touch') return;
@@ -483,6 +489,8 @@ sky.addEventListener('pointermove', e => {
 const release = e => {
   if (!dragging) return;
   dragging = false; sky.classList.remove('dragging');
+  // A real drag sets the way the tree goes on turning by itself: the way it was last being turned.
+  if (moved > 4 && Math.abs(drift) > 0.5) spin = drift > 0 ? -1 : 1;
   if (moved > 4 || e.type === 'pointercancel') return;
   const reach = e.pointerType === 'touch' ? 30 : 18;
   if (step === 'place') {
