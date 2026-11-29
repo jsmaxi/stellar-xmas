@@ -16,6 +16,15 @@
               "args": [
                 {
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM"
+                },
+                {
+                  "u64": "1796083200"
+                },
+                {
+                  "u64": "1799280000"
+                },
+                {
+                  "string": "Merry Christmas and a happy New Year to one and all"
                 }
               ]
             }
@@ -180,6 +189,35 @@
                       },
                       "val": {
                         "u32": 1
+                      }
+                    },
+                    {
+                      "key": {
+                        "vec": [
+                          {
+                            "symbol": "Season"
+                          }
+                        ]
+                      },
+                      "val": {
+                        "map": [
+                          {
+                            "key": {
+                              "symbol": "first_call"
+                            },
+                            "val": {
+                              "u64": "1796083200"
+                            }
+                          },
+                          {
+                            "key": {
+                              "symbol": "last_call"
+                            },
+                            "val": {
+                              "u64": "1799280000"
+                            }
+                          }
+                        ]
                       }
                     }
                   ]

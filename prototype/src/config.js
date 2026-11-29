@@ -14,7 +14,9 @@
 //
 // If the tree is ever replanted (a new contract), changing the address here is all the page needs.
 
-const PLANTED = { testnet: '', mainnet: '' };
+// testnet: planted on 29 November 2026 by the "xmas" identity (GCOV5FCZ…TMFP), open from that day until the
+// end of 6 January 2027. (An earlier testnet tree, CCFMHSUU…TWAS, opened only on 1 December; it is left behind.)
+const PLANTED = { testnet: 'CAG5MWVDOQOF7KVAEUD2ONBK2VIQY3NNKYKOBYHYAN2XZ4JJ5WVBMCYP', mainnet: '' };
 
 // The Soroban RPC servers the page reads from and sends through. They are tried in order: if the first
 // doesn't answer, the next one is asked. All of them are public servers that need no key.
@@ -60,4 +62,9 @@ export const CHAIN = {
 export const planted = network => CHAIN[network].contract !== '';
 
 /** The WalletConnect project ID, or '' while none has been set. */
-export const WALLETCONNECT_ID = projectId(env.VITE_WALLETCONNECT_ID || WALLETCONNECT_PROJECT_ID);
+const givenId = String(env.VITE_WALLETCONNECT_ID || WALLETCONNECT_PROJECT_ID || '').trim();
+export const WALLETCONNECT_ID = projectId(givenId);
+// An ID that was set but isn't shaped like one would otherwise switch WalletConnect off without a word.
+if (!WALLETCONNECT_ID && givenId && givenId !== 'YOUR_WALLETCONNECT_PROJECT_ID' && typeof console !== 'undefined') {
+  console.warn('Arbor Stellaris: the WalletConnect project ID should be 32 characters of 0-9 and a-f. The one that was set is not, so WalletConnect is switched off.');
+}

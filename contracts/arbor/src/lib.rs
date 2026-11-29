@@ -16,8 +16,9 @@
 //! How the tree works, in one breath: you pick a free place, write a short greeting, choose how your star
 //! glows, and sign. The star hangs there for good. Nobody can take it down, tidy it up or swap the tree for a
 //! plastic one: there is no admin, no owner and no upgrade switch. Not even for the gardener who planted it,
-//! whose only privilege is the star at the very top, hung on planting day. Everybody else is welcome from
-//! 1 December until the end of 6 January.
+//! whose only privilege is the star at the very top, hung on planting day, and whose only decisions are
+//! made on that day too: when the season opens, when it closes, and what the top star says. After planting,
+//! those are as fixed as everything else.
 
 #![no_std]
 use soroban_sdk::{
@@ -36,14 +37,12 @@ const SHORTEST: u32 = 3;
 const LONGEST: u32 = 140;
 /// Starlight comes in three flavours: 0 amber, 1 ivory, 2 frost.
 const GLOWS: u32 = 3;
-/// The instant 1 December 2026 begins, in UTC. No stars before then, the one at the top excepted.
-const FIRST_CALL: u64 = 1_796_083_200;
-/// The instant 6 January 2027 ends, in UTC. After that the elves go home and the tree is a keepsake.
-const LAST_CALL: u64 = 1_799_280_000;
 /// The very top of the tree. It belongs to whoever planted it.
 const THE_TOP: u32 = 0;
-/// What the star at the top says, to everybody. (The elf proofreads this one too. Fair is fair.)
-const FROM_THE_TOP: &str = "Merry Christmas and a happy New Year to one and all";
+/// The furthest ahead a season may be set, in seconds: five years. Nobody plans a Christmas tree further
+/// out than that, but it is very easy to write a date in milliseconds by mistake, and that lands in the
+/// year 58,000 or so. A tree that opens then is a tree that never opens.
+const A_SENSIBLE_WAIT: u64 = 5 * 366 * 24 * 60 * 60;
 /// The most stars `stars` will hand over, or `water` will water, in one go. Any more and the sack rips.
 const ARMFUL: u32 = 25;
 /// About one day of ledgers, at one every five seconds.
@@ -83,6 +82,16 @@ pub struct Rules {
     pub last_call: u64,
 }
 
+/// When stars may go up. Chosen by the gardener on planting day and never changed after.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Season {
+    /// The first instant a star may go up, in seconds since 1970, UTC. (The star at the top is excused.)
+    pub first_call: u64,
+    /// The instant it is too late. From then on the elves go home and the tree is a keepsake.
+    pub last_call: u64,
+}
+
 /// Where things are kept.
 #[contracttype]
 #[derive(Clone)]
@@ -93,6 +102,8 @@ pub enum Shelf {
     StarOf(Address),
     /// How many stars are up.
     HowMany,
+    /// When the season opens and closes.
+    Season,
 }
 
 /// Announced every time a star goes up, so anyone listening to the chain can hear the tree grow.
@@ -139,10 +150,13 @@ pub enum Coal {
     KeepYourSecrets = 10,
     /// All 1,000 branches are taken. What a tree.
     TreeIsFull = 11,
-    /// It is after 6 January. The tree stays, but no new stars go up.
+    /// The season has closed. The tree stays, but no new stars go up.
     SeasonIsOver = 12,
-    /// It is not December yet. The elves are still untangling the lights.
+    /// The season has not opened yet. The elves are still untangling the lights.
     TooEarly = 13,
+    /// Only on planting day: the season ends before it begins, or is over already, or is centuries away
+    /// (that last one usually means milliseconds where seconds were wanted).
+    CalendarUpsideDown = 14,
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -158,13 +172,38 @@ impl ArborStellaris {
     ///
     /// `gardener` is whoever is doing the planting: the very account that deploys the contract, and it has
     /// to sign. (Name anybody else and the planting fails, so nobody is made gardener behind their back.)
-    /// Their star goes on the very top (place 0) with a greeting for everybody, so the crown is never up
-    /// for grabs. It is the one star that may go up before December. Planting gives the gardener no powers
-    /// at all: from here on they are one more elf with one star, like everyone else.
-    pub fn __constructor(env: Env, gardener: Address) -> Result<(), Coal> {
+    ///
+    /// `first_call` and `last_call` set the season: stars may go up from the first instant until just
+    /// before the second. Both are in seconds since 1970, UTC, the way the ledger tells the time. To open
+    /// straight away, give a `first_call` that has already passed.
+    ///
+    /// `greeting` is what the star at the very top (place 0) says, to everybody. It goes up now, in the
+    /// gardener's name, whatever the calendar says, so the crown is never up for grabs. The elf proofreads
+    /// it like any other. Fair is fair.
+    ///
+    /// These are the gardener's only decisions, and this is the only day to make them. Planting gives no
+    /// powers at all: from here on the gardener is one more elf with one star, like everyone else.
+    pub fn __constructor(
+        env: Env,
+        gardener: Address,
+        first_call: u64,
+        last_call: u64,
+        greeting: String,
+    ) -> Result<(), Coal> {
         gardener.require_auth();
-        let greeting = String::from_str(&env, FROM_THE_TOP);
+
+        let now = env.ledger().timestamp();
+        let too_far = now.saturating_add(A_SENSIBLE_WAIT);
+        if first_call >= last_call || last_call <= now || last_call > too_far {
+            return Err(Coal::CalendarUpsideDown);
+        }
         proofread(&greeting)?;
+
+        let season = Season {
+            first_call,
+            last_call,
+        };
+        env.storage().instance().set(&Shelf::Season, &season);
         hang(&env, gardener, THE_TOP, 0, greeting)?;
         Ok(())
     }
@@ -186,10 +225,11 @@ impl ArborStellaris {
         author.require_auth();
 
         let now = env.ledger().timestamp();
-        if now < FIRST_CALL {
+        let season = the_season(&env);
+        if now < season.first_call {
             return Err(Coal::TooEarly);
         }
-        if now >= LAST_CALL {
+        if now >= season.last_call {
             return Err(Coal::SeasonIsOver);
         }
         if place >= BRANCHES {
@@ -232,20 +272,23 @@ impl ArborStellaris {
         env.storage().instance().get(&Shelf::HowMany).unwrap_or(0)
     }
 
-    /// Whether new stars can go up right now: from 1 December to the end of 6 January, with a branch to spare.
+    /// Whether new stars can go up right now: in season, and with a branch to spare.
     pub fn is_open(env: Env) -> bool {
-        (FIRST_CALL..LAST_CALL).contains(&env.ledger().timestamp()) && Self::count(env) < BRANCHES
+        let season = the_season(&env);
+        (season.first_call..season.last_call).contains(&env.ledger().timestamp())
+            && Self::count(env) < BRANCHES
     }
 
-    /// The house rules.
-    pub fn rules(_env: Env) -> Rules {
+    /// The house rules: the ones built into the tree, and the season its gardener chose.
+    pub fn rules(env: Env) -> Rules {
+        let season = the_season(&env);
         Rules {
             branches: BRANCHES,
             shortest: SHORTEST,
             longest: LONGEST,
             glows: GLOWS,
-            first_call: FIRST_CALL,
-            last_call: LAST_CALL,
+            first_call: season.first_call,
+            last_call: season.last_call,
         }
     }
 
@@ -277,6 +320,17 @@ impl ArborStellaris {
         }
         watered
     }
+}
+
+/// The season the gardener chose. A tree nobody planted has no season at all, so it never opens.
+fn the_season(env: &Env) -> Season {
+    env.storage()
+        .instance()
+        .get(&Shelf::Season)
+        .unwrap_or(Season {
+            first_call: u64::MAX,
+            last_call: 0,
+        })
 }
 
 /// Puts a star on the tree, once it is settled that it may go up. `chart` and the planting both end here.

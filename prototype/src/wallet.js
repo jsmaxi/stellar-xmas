@@ -53,8 +53,10 @@ async function walletConnect() {
     });
     walletConnectNetwork = network;
     return built;
-  } catch {
-    // Without it the extension wallets still work.
+  } catch (err) {
+    // Without it the extension wallets still work. Say why in the console, so a missing WalletConnect
+    // entry in the picker can be explained.
+    console.warn('Arbor Stellaris: WalletConnect could not start, so only browser wallets are offered.', err);
     return null;
   }
 }

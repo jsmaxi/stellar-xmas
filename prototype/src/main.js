@@ -54,7 +54,11 @@ const pageUrl = (slot = null) => location.pathname + '?network=' + network + (sl
 // The greeting as it will be stored: line breaks and runs of spaces become single spaces.
 const greeting = () => normalize($('#msg').value);
 const no = slot => 'No. ' + (slot + 1);
+// The tree measures a greeting in bytes: a plain letter is one, an accented letter or one from another
+// alphabet is usually two, an emoji four. The page calls them "symbols", which is friendlier, and explains
+// the difference only when a greeting actually contains such letters (see the note under the text box).
 const bytes = s => new TextEncoder().encode(s).length;
+const symbols = count => count + (count === 1 ? ' symbol' : ' symbols');
 
 const T = new Float32Array(N), RAD = new Float32Array(N);
 for (let i = 0; i < N; i++) {
@@ -116,23 +120,30 @@ let hover = null, selected = null, chosen = null, step = null, mine = null, labe
 let cardKey = '', emptyShown = false, burst = null;
 
 // --- Season ---
-// The top star lights on Christmas Day, at the visitor's own midnight, and then stays lit. Charting closes
-// when 6 January is over in UTC, which is the instant the contract will enforce.
+// The top star lights on Christmas Day, at the visitor's own midnight, and then stays lit. When charting
+// opens and closes is the tree's own business: see season() below.
 const SEASON = 2026;
-const LIT_FROM = new Date(SEASON, 11, 25).getTime(), CLOSES_AT = Date.UTC(SEASON + 1, 0, 7);
-// Charting opens when 1 December begins in UTC. The contract enforces the same instant. A rehearsal tree has
-// no contract to say no, so it stays open for trying things out.
-const OPENS_AT = Date.UTC(SEASON, 11, 1);
-const tooEarly = () => planted(network) && today() < OPENS_AT;
+const LIT_FROM = new Date(SEASON, 11, 25).getTime();
+// When charting opens and closes. A planted tree knows its own season: its gardener chose it when the
+// contract was deployed, and the page asks the contract (see readSeason in chain.js). These dates, 1 December
+// to the end of 6 January in UTC, are what the page assumes until the contract has answered, and what a
+// rehearsal tree uses for closing. A rehearsal tree has no contract to say "too early", so it is always open
+// for trying things out.
+const USUAL_SEASON = { opens: Date.UTC(SEASON, 11, 1), closes: Date.UTC(SEASON + 1, 0, 7) };
+const season = () => treeFor(network).season || USUAL_SEASON;
+const tooEarly = () => planted(network) && today() < season().opens;
+// Days as the contract counts them, in UTC: "1 December", "6 Jan". The last day is the one that ends at closing.
+const utcDay = (time, month) => new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month, timeZone: 'UTC' });
+const openingDay = () => utcDay(season().opens, 'long'), lastDay = () => utcDay(season().closes - 1, 'short');
 // Preview aid: ?date=2026-12-26 shows the page as it will look on that day.
 const pretend = LOCAL ? Date.parse(new URLSearchParams(location.search).get('date') || '') : NaN;
 const today = () => Number.isFinite(pretend) ? pretend : Date.now();
 let christmas = false, closed = false;
 function showSeason() {
-  christmas = today() >= LIT_FROM; closed = today() >= CLOSES_AT;
+  christmas = today() >= LIT_FROM; closed = today() >= season().closes;
   const n = Math.ceil((LIT_FROM - today()) / 864e5);
   $('#nights').textContent = closed ? 'Christmas ' + SEASON + ' · charting has closed'
-    : christmas ? 'Merry Christmas · open until 6 Jan'
+    : christmas ? 'Merry Christmas · open until ' + lastDay()
       : n + (n === 1 ? ' night' : ' nights') + ' to Christmas';
   showWallet();
 }
@@ -534,7 +545,7 @@ function showNetwork() {
   $('#s-note').textContent = planted(network)
     ? 'Your wallet will ask you to approve one transaction. Check the fee there too.'
     : 'Rehearsal: your wallet connects for real, but nothing is signed or sent.';
-  showFee(); showEmpty(); showWallet();
+  showFee(); showEmpty(); showSeason();
 }
 
 // --- The tree on a network where it is planted ---
@@ -561,7 +572,11 @@ function loadTree(net = network) {
 }
 async function readTreeNow(net, tree) {
   try {
-    const found = (await (await loadChain()).readTree(net)).map(e => ({ ...e, mag: magnitude(e.slot), veil: veilOf(net, e) }));
+    const chain = await loadChain();
+    // The season never changes, so it is asked for once. If that fails the usual dates stand in, and the
+    // next read tries again; the contract has the last word either way.
+    if (!tree.season) chain.readSeason(net).then(answer => { tree.season = answer; if (net === network) showSeason(); }).catch(() => { });
+    const found = (await chain.readTree(net)).map(e => ({ ...e, mag: magnitude(e.slot), veil: veilOf(net, e) }));
     // A star this visitor charted a moment ago stays on screen even if the server that answered hasn't
     // caught up with it yet.
     const own = tree.justCharted;
@@ -720,8 +735,8 @@ async function prepareQuote() {
 const COAL = {
   1: 'That place isn’t on the tree. Choose another.',
   3: 'This wallet already has a star. One star per wallet.',
-  4: 'That greeting is too short. Write at least ' + MIN + ' bytes.',
-  5: 'That greeting is too long. Shorten it to ' + LIMIT + ' bytes or fewer.',
+  4: 'That greeting is too short. Write at least ' + symbols(MIN) + '.',
+  5: 'That greeting is too long. Shorten it to ' + symbols(LIMIT) + ' or fewer.',
   6: 'That starlight isn’t one the tree knows. Choose it again.',
   7: 'The tree wants one tidy line it can see: no hidden characters, no unusual spaces. Type the greeting again without pasting.',
   8: 'The tree won’t take that wording. Please rephrase it.',
@@ -729,8 +744,9 @@ const COAL = {
   10: 'That looks like a Stellar secret key. Never share one. Remove it before you go on.',
   11: 'The tree is full: every place has a star.',
   12: 'Charting has closed for this season.',
-  13: 'Charting opens on 1 December.',
 };
+// The one refusal whose wording depends on the tree: when it opens.
+const notOpenYet = () => 'Charting opens on ' + openingDay() + '.';
 // Shows a problem from chain.js in the right place, and moves the visitor to the step where it can be fixed.
 async function explain(err) {
   const kind = err && err.kind, code = err && err.code;
@@ -745,7 +761,7 @@ async function explain(err) {
   if (kind === 'coal' && code >= 4 && code <= 10 && code !== 6) { setStep('write'); $('#err').textContent = COAL[code]; return; }
   if (step !== 'sign') setStep('sign');
   $('#sign-err').textContent =
-    kind === 'coal' ? (code === 3 && mine !== null ? 'This wallet already has a star: ' + no(mine) + '. One star per wallet.' : COAL[code] || 'The tree refused this star (reason ' + code + ').')
+    kind === 'coal' ? (code === 3 && mine !== null ? 'This wallet already has a star: ' + no(mine) + '. One star per wallet.' : code === 13 ? notOpenYet() : COAL[code] || 'The tree refused this star (reason ' + code + ').')
       : kind === 'no-account' ? 'This wallet has no account on ' + NETWORKS[network].name + ' yet. Add some XLM to it there first, or switch network at the top of the page.'
         : kind === 'asleep' ? 'Part of the tree has dried out and needs watering before a new star can go up. Please try again later.'
           : (err && typeof err.message === 'string' && err.message) || 'Something went wrong. Nothing was sent.';
@@ -792,7 +808,7 @@ function showWallet() {
   // The main button: find your own star if you have one; otherwise chart one, unless that is not possible now.
   const full = stars.size >= N, open = $('#open'), state = treeState(), unread = state === 'loading' || state === 'failed';
   open.textContent = mine !== null ? 'Find your star' : unread ? (state === 'loading' ? 'Reading the tree' : 'Chart your star')
-    : closed ? 'Charting has closed' : tooEarly() ? 'Charting opens 1 December' : full ? 'The tree is full' : 'Chart your star';
+    : closed ? 'Charting has closed' : tooEarly() ? 'Charting opens ' + openingDay() : full ? 'The tree is full' : 'Chart your star';
   open.disabled = mine === null && (unread || closed || tooEarly() || full);
 }
 function setAddress(a) {
@@ -845,8 +861,8 @@ function closeSheet() {
 function validate() {
   const v = greeting(), err = $('#err');
   if (!v) { err.textContent = 'Write a greeting first.'; return false; }
-  if (bytes(v) < MIN) { err.textContent = 'That is only ' + bytes(v) + (bytes(v) === 1 ? ' byte' : ' bytes') + '. Write at least ' + MIN + '.'; return false; }
-  if (bytes(v) > LIMIT) { err.textContent = 'That is ' + bytes(v) + ' bytes. Shorten it to ' + LIMIT + ' or fewer.'; return false; }
+  if (bytes(v) < MIN) { err.textContent = 'That is only ' + symbols(bytes(v)) + '. Write at least ' + MIN + '.'; return false; }
+  if (bytes(v) > LIMIT) { err.textContent = 'That is ' + symbols(bytes(v)) + '. Shorten it to ' + LIMIT + ' or fewer.'; return false; }
   const issue = check(v);
   if (issue) { err.textContent = issue.message; return false; }
   err.textContent = ''; return true;
@@ -869,7 +885,9 @@ $('#msg').addEventListener('input', () => {
   const box = $('#msg');
   if (/[\r\n\t]/.test(box.value)) box.value = box.value.replace(/[\r\n\t]+/g, ' ');
   const b = bytes(greeting()), el = $('#bytes');
-  el.textContent = b + ' / ' + LIMIT + ' bytes'; el.classList.toggle('over', b > LIMIT);
+  el.textContent = b + ' / ' + LIMIT + ' symbols'; el.classList.toggle('over', b > LIMIT);
+  // The count only differs from the number of letters when some of them take more than one symbol.
+  $('#count-note').hidden = b === [...greeting()].length;
   // Flag unwelcome content as it is typed, not only when "continue" is pressed.
   const issue = check(greeting());
   $('#err').textContent = issue ? issue.message : '';

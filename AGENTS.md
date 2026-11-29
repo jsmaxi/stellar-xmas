@@ -42,7 +42,10 @@ stellar contract deploy \
   --source-account <identity> \
   --network testnet \
   --alias <alias> \
-  -- --gardener <identity>
+  -- --gardener <identity> \
+     --first_call 1796083200 \
+     --last_call 1799280000 \
+     --greeting "Merry Christmas and a happy New Year to one and all"
 
 stellar contract invoke \
   --id <alias> \
@@ -52,22 +55,25 @@ stellar contract invoke \
 ```
 
 The `arbor` contract has a constructor: `--gardener` must be the same account as `--source-account`, or the
-deploy fails. `stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
+deploy fails. `--first_call` and `--last_call` are the season, in seconds since 1970 UTC (the example is
+1 December 2026 to the end of 6 January 2027; a `first_call` in the past opens the tree at once), and
+`--greeting` is what the top star says. None of the four can be changed after deploying. `stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
 
 ## The `arbor` contract
 
 The greeting tree. One star per wallet, one star per branch, 1,000 branches.
 
-- The constructor hangs the deployer's star at place 0 with a fixed greeting. It grants no powers.
+- The constructor sets the season and hangs the deployer's star at place 0 with the greeting it is given.
+  It grants no powers.
 - `chart(author, place, glow, greeting)` hangs a star and returns the new count. It refuses with a `Coal` error.
-  It works from 1 December 2026 to the end of 6 January 2027 (UTC).
+  It works only during the season. The page reads the season from `rules()`; it does not hard-code it.
 - `star(place)`, `stars(from, how_many)`, `star_of(author)`, `count()`, `is_open()` and `rules()` read the tree.
 - `water(from, how_many)` extends the storage lifetime of the tree and its stars. Anyone may call it.
 
 Things to keep as they are unless the user asks otherwise:
 
 - No admin, no owner, no upgrade and no way to remove a greeting. This is deliberate.
-- The limits (3 to 140 bytes, 1,000 places, opening and closing time) match `prototype/src/main.js`, and the
+- The limits (3 to 140 bytes, 1,000 places) match `prototype/src/main.js`, and the
   error numbers of `Coal` match the `COAL` table there. Change both together.
 - The sets of invisible characters (`is_invisible_ink`, `is_hushed`, `is_a_flag_tag`) match the ones in
   `prototype/src/moderation.js`. Change both together.

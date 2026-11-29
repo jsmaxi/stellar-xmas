@@ -10,6 +10,12 @@ use soroban_sdk::Event as _;
 use std::string::String as Text;
 use std::vec::Vec as List;
 
+/// The season the test trees are planted with: from the first instant of 1 December 2026 to the last of
+/// 6 January 2027, UTC.
+const FIRST_CALL: u64 = 1_796_083_200;
+const LAST_CALL: u64 = 1_799_280_000;
+/// What their top star says.
+const FROM_THE_TOP: &str = "Merry Christmas and a happy New Year to one and all";
 /// 18 December 2026, midnight UTC. A week to go, and the tree is open.
 const ADVENT: u64 = 1_797_552_000;
 /// 26 November 2026, midnight UTC. Planting weather, but not yet charting weather.
@@ -22,9 +28,17 @@ fn plant<'a>() -> (Env, ArborStellarisClient<'a>) {
     env.mock_all_auths();
     env.ledger().set_timestamp(ADVENT);
     let gardener = Address::generate(&env);
-    let tree = env.register(ArborStellaris, (gardener,));
+    let tree = sow(&env, &gardener, FIRST_CALL, LAST_CALL, FROM_THE_TOP);
     let client = ArborStellarisClient::new(&env, &tree);
     (env, client)
+}
+
+/// Plants a tree with this gardener, season and top greeting, and says where it is.
+fn sow(env: &Env, gardener: &Address, first_call: u64, last_call: u64, greeting: &str) -> Address {
+    env.register(
+        ArborStellaris,
+        (gardener.clone(), first_call, last_call, say(env, greeting)),
+    )
 }
 
 fn say(env: &Env, text: &str) -> String {
@@ -55,7 +69,7 @@ fn the_gardener_tops_the_tree() {
     env.mock_all_auths();
     env.ledger().set_timestamp(PLANTING_DAY);
     let gardener = Address::generate(&env);
-    let id = env.register(ArborStellaris, (gardener.clone(),));
+    let id = sow(&env, &gardener, FIRST_CALL, LAST_CALL, FROM_THE_TOP);
     let tree = ArborStellarisClient::new(&env, &id);
 
     // The star at the top went up with the tree, November or not. (On the real network the gardener has
@@ -88,8 +102,124 @@ fn the_gardener_tops_the_tree() {
 }
 
 #[test]
-fn the_greeting_from_the_top_passes_its_own_proofreading() {
-    assert_eq!(verdict(FROM_THE_TOP), None);
+fn the_gardener_picks_the_season_and_the_words() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(PLANTING_DAY);
+    let gardener = Address::generate(&env);
+
+    // A tree for trying things out: open from the moment it is planted, for one week, with its own words.
+    let a_week = 7 * 24 * 60 * 60;
+    let id = sow(
+        &env,
+        &gardener,
+        PLANTING_DAY,
+        PLANTING_DAY + a_week,
+        "Testing, testing, ho ho ho",
+    );
+    let tree = ArborStellarisClient::new(&env, &id);
+
+    assert_eq!(
+        tree.rules(),
+        Rules {
+            branches: 1_000,
+            shortest: 3,
+            longest: 140,
+            glows: 3,
+            first_call: PLANTING_DAY,
+            last_call: PLANTING_DAY + a_week,
+        }
+    );
+    assert_eq!(
+        tree.star(&0).unwrap().greeting,
+        say(&env, "Testing, testing, ho ho ho")
+    );
+    // Open at once: no waiting for December.
+    assert!(tree.is_open());
+    assert_eq!(hang_on(&env, &tree, 5, "Already?"), Ok(2));
+    // And closed a week later, on the dot.
+    env.ledger().set_timestamp(PLANTING_DAY + a_week - 1);
+    assert_eq!(hang_on(&env, &tree, 6, "Last one in"), Ok(3));
+    env.ledger().set_timestamp(PLANTING_DAY + a_week);
+    assert!(!tree.is_open());
+    assert_eq!(
+        hang_on(&env, &tree, 7, "Wait for me"),
+        Err(Coal::SeasonIsOver)
+    );
+
+    // A season that began before planting day is fine too: that is just another way to say "open now".
+    env.ledger().set_timestamp(PLANTING_DAY);
+    let earlier = sow(
+        &env,
+        &Address::generate(&env),
+        1,
+        PLANTING_DAY + a_week,
+        "Open since forever",
+    );
+    assert!(ArborStellarisClient::new(&env, &earlier).is_open());
+}
+
+/// Tries to plant a tree that should not take root. Planting it must fail.
+fn sow_badly(first_call: u64, last_call: u64, greeting: &str) {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(PLANTING_DAY);
+    sow(
+        &env,
+        &Address::generate(&env),
+        first_call,
+        last_call,
+        greeting,
+    );
+}
+
+#[test]
+#[should_panic]
+fn no_tree_with_a_season_that_ends_before_it_begins() {
+    sow_badly(LAST_CALL, FIRST_CALL, FROM_THE_TOP);
+}
+
+#[test]
+#[should_panic]
+fn no_tree_with_a_season_of_no_time_at_all() {
+    sow_badly(FIRST_CALL, FIRST_CALL, FROM_THE_TOP);
+}
+
+#[test]
+#[should_panic]
+fn no_tree_whose_season_is_already_over() {
+    sow_badly(1, PLANTING_DAY, FROM_THE_TOP);
+}
+
+#[test]
+#[should_panic]
+fn no_tree_whose_season_was_written_in_milliseconds() {
+    sow_badly(FIRST_CALL * 1_000, LAST_CALL * 1_000, FROM_THE_TOP);
+}
+
+#[test]
+#[should_panic]
+fn no_tree_that_opens_in_the_year_fifty_eight_thousand() {
+    // Only the closing time has to be sensible for the check to bite, since opening must come before it.
+    sow_badly(FIRST_CALL, LAST_CALL * 1_000, FROM_THE_TOP);
+}
+
+#[test]
+#[should_panic]
+fn no_tree_with_a_rude_star_on_top() {
+    sow_badly(FIRST_CALL, LAST_CALL, "what the fuck");
+}
+
+#[test]
+#[should_panic]
+fn no_tree_with_a_blank_star_on_top() {
+    sow_badly(FIRST_CALL, LAST_CALL, "Yo");
+}
+
+#[test]
+fn a_tree_with_sensible_dates_does_take_root() {
+    // The same helper, with nothing wrong: this is what keeps the tests above honest.
+    sow_badly(FIRST_CALL, LAST_CALL, FROM_THE_TOP);
 }
 
 #[test]
@@ -97,7 +227,13 @@ fn not_a_star_before_december() {
     let env = Env::default();
     env.mock_all_auths();
     env.ledger().set_timestamp(PLANTING_DAY);
-    let id = env.register(ArborStellaris, (Address::generate(&env),));
+    let id = sow(
+        &env,
+        &Address::generate(&env),
+        FIRST_CALL,
+        LAST_CALL,
+        FROM_THE_TOP,
+    );
     let tree = ArborStellarisClient::new(&env, &id);
 
     assert!(!tree.is_open());

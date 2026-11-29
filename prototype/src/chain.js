@@ -4,7 +4,7 @@
 //
 // Written against @stellar/stellar-sdk 17. That version changed how low-level values are read (properties
 // where there used to be function calls), which is why the two helpers below accept either shape.
-import { Address, BASE_FEE, Contract, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, BASE_FEE, Contract, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { CHAIN } from './config.js';
 
 const PLACES = 1000;
@@ -107,6 +107,29 @@ function starFrom(entry) {
   const slot = Number(star.place), tint = Number(star.glow);
   if (!Number.isInteger(slot) || slot < 0 || slot >= PLACES || ![0, 1, 2].includes(tint)) return null;
   return { slot, addr: String(star.author), msg: text(star.greeting), tint, at: Number(star.charted_at) * 1000 };
+}
+
+// A question that changes nothing can be asked in anybody's name. This is the network's "nobody": an
+// address with no key behind it, which the servers accept for dry runs (checked against testnet).
+const NOBODY = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
+
+/**
+ * When this tree's season opens and closes, as { opens, closes } in milliseconds. The gardener chose them
+ * when the contract was deployed, and they never change, so one answer is good for as long as the page is open.
+ */
+export async function readSeason(network) {
+  try {
+    return await ask(network, async rpcServer => {
+      const draft = new TransactionBuilder(new Account(NOBODY, '0'), { fee: BASE_FEE, networkPassphrase: CHAIN[network].passphrase })
+        .addOperation(new Contract(CHAIN[network].contract).call('rules')).setTimeout(VALID_FOR).build();
+      const simulation = await rpcServer.simulateTransaction(draft);
+      if (rpc.Api.isSimulationError(simulation) || !simulation.result) throw new Error('rules: ' + (simulation.error || 'no answer'));
+      const rules = scValToNative(simulation.result.retval);
+      const opens = Number(rules.first_call) * 1000, closes = Number(rules.last_call) * 1000;
+      if (!Number.isFinite(opens) || !Number.isFinite(closes) || !(opens < closes)) throw new Error('rules: not a season');
+      return { opens, closes };
+    });
+  } catch (err) { throw networkProblem(err); }
 }
 
 /** The star on one place, as { slot, addr, msg, tint, at }, or null if the place is bare (or archived). */

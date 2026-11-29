@@ -76,7 +76,7 @@ Build with `stellar contract build`, not `cargo build`. The compiled contract la
 ### The tree contract
 
 `contracts/arbor` is the tree. `chart` hangs a star: one per wallet, one per branch, 1,000 branches, a greeting
-of 3 to 140 bytes on one line, from 1 December 2026 until the end of 6 January 2027 (UTC). What you sign is what
+of 3 to 140 bytes on one line, during a season chosen when the contract is deployed. What you sign is what
 hangs. The star at the very top goes up when the contract is deployed, in the deployer's name.
 
 `star`, `stars`, `star_of`, `count`, `is_open` and `rules` read the tree. `water` tops up the storage rent so the
@@ -86,11 +86,23 @@ There is no admin, no owner and no upgrade. Nobody can remove or edit a greeting
 
 ### Planting the tree
 
-Deploy the contract, naming yourself as the gardener (it must be the same account that deploys):
+Deploy the contract. Four things are decided here, once, and can never be changed afterwards:
+
+| Argument | What it sets |
+|---|---|
+| `--gardener` | Whose star goes at the very top. It must be the same account that deploys. |
+| `--first_call` | When charting opens, in seconds since 1970 (UTC). A time already past means "open now". |
+| `--last_call` | When charting closes, in the same units. |
+| `--greeting` | What the top star says. It passes the same checks as any other greeting. |
+
+The usual season is 1 December 2026 (`1796083200`) to the end of 6 January 2027 (`1799280000`):
 
 ```
-stellar contract deploy --wasm target/wasm32v1-none/release/arbor.wasm --source-account <identity> --network testnet --alias arbor -- --gardener <identity>
+stellar contract deploy --wasm target/wasm32v1-none/release/arbor.wasm --source-account <identity> --network testnet --alias arbor -- --gardener <identity> --first_call 1796083200 --last_call 1799280000 --greeting "Merry Christmas and a happy New Year to one and all"
 ```
+
+The dates are seconds, not milliseconds; the contract refuses a season that is upside down, already over, or
+more than five years away. The web app reads the season from the contract, so it needs no change.
 
 Then give the web app the contract's address: either write it into `prototype/src/config.js`, or set
 `VITE_ARBOR_TESTNET` (or `VITE_ARBOR_MAINNET`) where the site is built. A network without an address stays a
