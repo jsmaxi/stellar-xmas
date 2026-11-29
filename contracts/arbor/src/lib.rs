@@ -41,8 +41,8 @@ const BRANCHES: u32 = 1_000;
 const SHORTEST: u32 = 3;
 /// ...and at most this many. It is a star, not a newsletter.
 const LONGEST: u32 = 140;
-/// Starlight comes in three flavours: 0 amber, 1 ivory, 2 frost.
-const GLOWS: u32 = 3;
+/// Starlight comes in six flavours: 0 amber, 1 ivory, 2 frost, 3 ember, 4 spruce, 5 plum.
+const GLOWS: u32 = 6;
 /// The very top of the tree. It belongs to whoever planted it.
 const THE_TOP: u32 = 0;
 /// The furthest ahead a season may be set, in seconds: five years. Nobody plans a Christmas tree further
@@ -70,7 +70,7 @@ pub struct Star {
     pub author: Address,
     /// What it says.
     pub greeting: String,
-    /// How it glows: 0 amber, 1 ivory, 2 frost.
+    /// How it glows: 0 amber, 1 ivory, 2 frost, 3 ember, 4 spruce, 5 plum.
     pub glow: u32,
     /// When it went up, in seconds since 1970, as the ledger saw it.
     pub charted_at: u64,
@@ -162,7 +162,7 @@ pub enum Coal {
     TooQuiet = 4,
     /// More than 140 bytes. Save some for the Christmas card.
     TooChatty = 5,
-    /// Starlight comes in 0, 1 or 2. Nobody stocks that colour.
+    /// Starlight comes in 0 to 5. Nobody stocks that colour.
     UnknownGlow = 6,
     /// Not one tidy line of real text: broken bytes, control or invisible characters, direction tricks,
     /// stray or fancy spaces, a pile-up of accents, or nothing to see at all.
@@ -283,7 +283,7 @@ impl ArborStellaris {
     /// Hang a star on the tree.
     ///
     /// `author` signs for it, `place` is the branch (0 to 999), `glow` the starlight (0 amber, 1 ivory,
-    /// 2 frost) and `greeting` one tidy line of 3 to 140 bytes.
+    /// 2 frost, 3 ember, 4 spruce, 5 plum) and `greeting` one tidy line of 3 to 140 bytes.
     ///
     /// Returns how many stars are on the tree now, yours included.
     pub fn chart(

@@ -8,6 +8,8 @@ import { Account, Address, BASE_FEE, Contract, TransactionBuilder, nativeToScVal
 import { CHAIN } from './config.js';
 
 const PLACES = 1000;
+// How many starlights the page can draw (TINTS in main.js). A star in any other colour is not drawn.
+const STARLIGHTS = 6;
 // The RPC server answers for at most this many entries per request.
 const PER_REQUEST = 200;
 // How long a prepared transaction stays valid, in seconds, and how long the page trusts its quote, in ms.
@@ -105,7 +107,7 @@ export async function readTree(network) {
 function starFrom(entry) {
   const star = scValToNative(stored(entry));
   const slot = Number(star.place), tint = Number(star.glow);
-  if (!Number.isInteger(slot) || slot < 0 || slot >= PLACES || ![0, 1, 2].includes(tint)) return null;
+  if (!Number.isInteger(slot) || slot < 0 || slot >= PLACES || !Number.isInteger(tint) || tint < 0 || tint >= STARLIGHTS) return null;
   return { slot, addr: String(star.author), msg: text(star.greeting), tint, at: Number(star.charted_at) * 1000 };
 }
 
@@ -114,7 +116,8 @@ function starFrom(entry) {
 const NOBODY = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 
 /**
- * When this tree's season opens and closes, as { opens, closes } in milliseconds. The gardener chose them
+ * When this tree's season opens and closes, as { opens, closes } in milliseconds, and how many starlights it
+ * takes, as `glows`. The gardener chose them
  * when the contract was deployed, and they never change, so one answer is good for as long as the page is open.
  */
 export async function readSeason(network) {
@@ -127,7 +130,9 @@ export async function readSeason(network) {
       const rules = scValToNative(simulation.result.retval);
       const opens = Number(rules.first_call) * 1000, closes = Number(rules.last_call) * 1000;
       if (!Number.isFinite(opens) || !Number.isFinite(closes) || !(opens < closes)) throw new Error('rules: not a season');
-      return { opens, closes };
+      // How many starlights this tree takes. An older tree knows three; the page offers only what the tree does.
+      const glows = Number(rules.glows);
+      return { opens, closes, glows: Number.isInteger(glows) && glows > 0 ? Math.min(glows, STARLIGHTS) : 3 };
     });
   } catch (err) { throw networkProblem(err); }
 }

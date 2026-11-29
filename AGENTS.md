@@ -78,7 +78,7 @@ Things to keep as they are unless the user asks otherwise:
   no function removes or edits a greeting, changes the season, or acts for somebody else. This is deliberate.
 - Because an upgrade can change anything, the page's notice (`prototype/index.html`) and the README say
   plainly that the contract can be upgraded. Keep those statements true if this ever changes.
-- The limits (3 to 140 bytes, 1,000 places) match `prototype/src/main.js`, and the
+- The limits (3 to 140 bytes, 1,000 places, six starlights in the order of `TINTS`) match `prototype/src/main.js`, and the
   error numbers of `Coal` match the `COAL` table there. Change both together.
 - The sets of invisible characters (`is_invisible_ink`, `is_hushed`, `is_a_flag_tag`) match the ones in
   `prototype/src/moderation.js`. Change both together.

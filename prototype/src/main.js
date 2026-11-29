@@ -5,7 +5,11 @@ import { createPlayer } from './music.js';
 import { pickAccount, pickWallet } from './picker.js';
 
 const N = 1000, MIN = 3, LIMIT = 140, GA = Math.PI * (3 - Math.sqrt(5)), PHI = 0.24, TAU = Math.PI * 2;
-const TINTS = [{ name: 'Amber', rgb: '227,184,102' }, { name: 'Ivory', rgb: '241,232,212' }, { name: 'Frost', rgb: '169,196,232' }];
+// The starlights, in the contract's order: a star's "glow" number is its place in this list.
+const TINTS = [
+  { name: 'Amber', rgb: '227,184,102' }, { name: 'Ivory', rgb: '241,232,212' }, { name: 'Frost', rgb: '169,196,232' },
+  { name: 'Ember', rgb: '238,142,114' }, { name: 'Spruce', rgb: '159,211,168' }, { name: 'Plum', rgb: '212,174,234' },
+];
 const POOL = [
   'Merry Christmas from Lisbon', 'Peace and low fees to all', 'Happy holidays, builders', 'God jul från Stockholm',
   'Feliz Natal a todos', 'Frohe Weihnachten aus Berlin', 'Joyeux Noël à toute la communauté', 'Buone feste a tutti',
@@ -80,7 +84,7 @@ function sampleTree({ seed, count }) {
   for (let i = N - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1));[order[i], order[j]] = [order[j], order[i]]; }
   for (let k = 0; k < count; k++) {
     const r = rnd();
-    const e = { slot: order[k], msg: POOL[Math.floor(rnd() * POOL.length)], addr: fakeAddr(), tint: r < 0.3 ? 0 : r < 0.8 ? 1 : 2, mag: 0.75 + Math.pow(rnd(), 2.2) * 1.1, at: Date.now() - (count - k) * 47 * 60000 };
+    const e = { slot: order[k], msg: POOL[Math.floor(rnd() * POOL.length)], addr: fakeAddr(), tint: r < 0.24 ? 0 : r < 0.62 ? 1 : r < 0.8 ? 2 : r < 0.88 ? 3 : r < 0.95 ? 4 : 5, mag: 0.75 + Math.pow(rnd(), 2.2) * 1.1, at: Date.now() - (count - k) * 47 * 60000 };
     stars.set(e.slot, e); arrivals.push(e);
   }
   return { stars, arrivals };
@@ -136,6 +140,9 @@ const LIT_FROM = new Date(SEASON, 11, 25).getTime();
 // for trying things out.
 const USUAL_SEASON = { opens: Date.UTC(SEASON, 11, 1), closes: Date.UTC(SEASON + 1, 0, 7) };
 const season = () => treeFor(network).season || USUAL_SEASON;
+// How many of the starlights this tree takes. A planted tree says so itself; an older one knows only the
+// first three, which is also what the page assumes until the tree has answered. A rehearsal offers them all.
+const starlights = () => Math.min(TINTS.length, (treeFor(network).season || {}).glows || (planted(network) ? 3 : TINTS.length));
 const tooEarly = () => planted(network) && today() < season().opens;
 // Days as the contract counts them, in UTC: "1 December", "6 Jan". The last day is the one that ends at closing.
 const utcDay = (time, month) => new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month, timeZone: 'UTC' });
@@ -146,6 +153,11 @@ const today = () => Number.isFinite(pretend) ? pretend : Date.now();
 let christmas = false, closed = false;
 function showSeason() {
   christmas = today() >= LIT_FROM; closed = today() >= season().closes;
+  // Only the starlights this tree takes are offered. A choice that is not on offer falls back to Ivory, but
+  // only once the tree has said what it takes: a kept draft may be waiting for a colour the tree does have.
+  document.querySelectorAll('.tint').forEach(label => { label.hidden = Number(label.querySelector('input').value) >= starlights(); });
+  const treeHasSaid = !planted(network) || Boolean(treeFor(network).season);
+  if (treeHasSaid && tint() >= starlights()) document.querySelector('input[name="tint"][value="1"]').checked = true;
   const n = Math.ceil((LIT_FROM - today()) / 864e5);
   $('#nights').textContent = closed ? 'Christmas ' + SEASON + ' · charting has closed'
     : christmas ? 'Merry Christmas · open until ' + lastDay()

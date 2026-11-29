@@ -8,6 +8,9 @@
   --hair: rgba(241, 232, 212, .1);
   --gold: #E3B866;
   --frost: #A9C4E8;
+  --ember: #EE8E72;
+  --spruce: #9FD3A8;
+  --plum: #D4AEEA;
   --err: #E99278;
   --serif: 'Cormorant Garamond', 'Iowan Old Style', Georgia, serif;
   --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
@@ -760,13 +763,14 @@ textarea:focus-visible,
   margin: 10px 0 0;
 }
 
+/* Three to a row: one row where the tree knows three starlights, two rows where it knows six. */
 .tints {
   border: 0;
   padding: 0;
   margin: 20px 0 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  flex-wrap: wrap;
 }
 
 .tints legend {
@@ -1037,6 +1041,27 @@ textarea:focus-visible,
   body.typing .sheet>.steps,
   body.typing.cramped .sheet>.head {
     display: none;
+  }
+
+  /* When it still doesn't fit, the starlights stand in a single row as bare lights, so the button below them
+     stays above the keyboard. Their names come back when the keyboard goes. */
+  body.typing.cramped .tints {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  body.typing.cramped .tint {
+    justify-content: center;
+    gap: 0;
+    padding: 14px 0;
+    font-size: 0;
+    letter-spacing: 0;
+  }
+
+  body.typing.cramped .tint i {
+    width: 12px;
+    height: 12px;
   }
 
   body.composing .top {

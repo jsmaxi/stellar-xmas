@@ -125,7 +125,7 @@ fn the_gardener_picks_the_season_and_the_words() {
             branches: 1_000,
             shortest: 3,
             longest: 140,
-            glows: 3,
+            glows: 6,
             first_call: PLANTING_DAY,
             last_call: PLANTING_DAY + a_week,
         }
@@ -426,9 +426,9 @@ fn the_tree_has_a_top_and_a_bottom() {
 }
 
 #[test]
-fn starlight_comes_in_three_flavours() {
+fn starlight_comes_in_six_flavours() {
     let (env, tree) = plant();
-    for glow in 0..3 {
+    for glow in 0..6 {
         let elf = Address::generate(&env);
         let place = 10 + glow;
         tree.chart(&elf, &place, &glow, &say(&env, "Shine on"));
@@ -436,7 +436,7 @@ fn starlight_comes_in_three_flavours() {
     }
     let elf = Address::generate(&env);
     assert_eq!(
-        tree.try_chart(&elf, &20, &3, &say(&env, "Ultraviolet, please")),
+        tree.try_chart(&elf, &20, &6, &say(&env, "Ultraviolet, please")),
         Err(Ok(Coal::UnknownGlow))
     );
 }
@@ -522,7 +522,7 @@ fn the_rules_are_on_the_door() {
             branches: 1_000,
             shortest: 3,
             longest: 140,
-            glows: 3,
+            glows: 6,
             // 1 December 2026, 00:00:00 UTC.
             first_call: 1_796_083_200,
             // 7 January 2027, 00:00:00 UTC.

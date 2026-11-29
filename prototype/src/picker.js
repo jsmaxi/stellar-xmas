@@ -3,7 +3,7 @@
 // The same dialog then asks which account to use, for a wallet that holds several (a Ledger).
 
 const SVG = 'http://www.w3.org/2000/svg';
-const TINTS = ['#E3B866', '#F1E8D4', '#A9C4E8'];
+const TINTS = ['#E3B866', '#F1E8D4', '#A9C4E8', '#EE8E72', '#9FD3A8', '#D4AEEA'];
 // Extra line under a wallet's name, keyed by the kit's wallet id.
 const NOTES = { varial: 'Formerly Freighter', LEDGER: 'Hardware wallet, plugged in by USB' };
 // Wallets that are a device and not something installed in the browser.
@@ -56,7 +56,7 @@ function tree() {
       cx: (cx + radius * reach * Math.cos(angle) * (1 + 0.1 * s * reach)).toFixed(2),
       cy: (top + f * height * cosT + radius * reach * s * sinT).toFixed(2),
       r: ((0.34 + mag * 0.5) * (0.6 + 0.5 * depth)).toFixed(2),
-      fill: TINTS[roll < 0.3 ? 0 : roll < 0.8 ? 1 : 2],
+      fill: TINTS[roll < 0.24 ? 0 : roll < 0.62 ? 1 : roll < 0.8 ? 2 : roll < 0.88 ? 3 : roll < 0.95 ? 4 : 5],
       opacity: (0.3 + 0.7 * depth).toFixed(2),
     });
     if (rnd() < 0.3) { star.setAttribute('class', 'twinkle'); star.style.animationDelay = (rnd() * 3.2).toFixed(2) + 's'; }
