@@ -470,7 +470,10 @@ sky.addEventListener('pointerdown', e => {
 sky.addEventListener('pointermove', e => {
   if (dragging) {
     const dx = e.clientX - lastX; lastX = e.clientX; moved = Math.max(moved, Math.abs(e.clientX - downX));
-    if (moved > 4) { rot += dx * 0.006; vel = Math.max(-3, Math.min(3, dx * 0.36)); hover = null; }
+    // The near side of the tree follows the finger: drag right and the stars facing you move right. (A
+    // larger angle carries the near side to the left, hence the minus signs.) Letting go keeps it turning
+    // the same way for a moment.
+    if (moved > 4) { rot -= dx * 0.006; vel = Math.max(-3, Math.min(3, -dx * 0.36)); hover = null; }
     return;
   }
   if (e.pointerType === 'touch') return;
@@ -936,8 +939,9 @@ $('#msg').addEventListener('input', () => {
   el.textContent = b + ' / ' + LIMIT + ' symbols'; el.classList.toggle('over', b > LIMIT);
   // The count only differs from the number of letters when some of them take more than one symbol.
   $('#count-note').hidden = b === [...greeting()].length;
-  // Flag unwelcome content as it is typed, not only when "continue" is pressed.
-  const issue = check(greeting());
+  // Flag unwelcome content as it is typed, not only when "continue" is pressed. An empty box is not a
+  // mistake yet, only a greeting that hasn't been written; "continue" says so if it is pressed.
+  const issue = greeting() ? check(greeting()) : null;
   $('#err').textContent = issue ? issue.message : '';
   $('#msg').classList.toggle('flagged', !!issue);
   saveDraft();
