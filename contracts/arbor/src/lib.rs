@@ -14,15 +14,21 @@
 //! ```
 //!
 //! How the tree works, in one breath: you pick a free place, write a short greeting, choose how your star
-//! glows, and sign. The star hangs there for good. Nobody can take it down, tidy it up or swap the tree for a
-//! plastic one: there is no admin, no owner and no upgrade switch. Not even for the gardener who planted it,
-//! whose only privilege is the star at the very top, hung on planting day, and whose only decisions are
-//! made on that day too: when the season opens, when it closes, and what the top star says. After planting,
-//! those are as fixed as everything else.
+//! glows, and sign. The star hangs there for good, as far as this code goes: nothing in it can take a star
+//! down or tidy one up, for anybody.
+//!
+//! The gardener who planted the tree gets the star at the very top, three decisions made on planting day
+//! (when the season opens, when it closes, what the top star says), and one key: the key to the potting
+//! shed. With it the gardener can replace this code with new code (see `upgrade`), to mend a fault that
+//! turns up after planting. That is a real power, and it is better said plainly than left in the small
+//! print: new code could do anything, including things this code refuses to. Every use of the key is
+//! announced, `gardener` says who holds it, and it can be thrown away for good (see `seal`). After that
+//! the tree is exactly what it is, forever.
 
 #![no_std]
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, Address, Env, String, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, Address, BytesN,
+    ContractExecutable, Env, String, Vec,
 };
 
 // ---------------------------------------------------------------------------------------------------------
@@ -104,6 +110,26 @@ pub enum Shelf {
     HowMany,
     /// When the season opens and closes.
     Season,
+    /// Who holds the key to the potting shed. Gone once the key has been thrown away.
+    Gardener,
+}
+
+/// Announced when the gardener replaces the tree's code, so that nobody has to find out by accident.
+/// `new_code` is the hash of the new code, which anyone can fetch from the network and read.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Repotted {
+    #[topic]
+    pub gardener: Address,
+    pub new_code: BytesN<32>,
+}
+
+/// Announced when the gardener throws the key away. From then on the tree's code can never change.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Sealed {
+    #[topic]
+    pub gardener: Address,
 }
 
 /// Announced every time a star goes up, so anyone listening to the chain can hear the tree grow.
@@ -157,6 +183,9 @@ pub enum Coal {
     /// Only on planting day: the season ends before it begins, or is over already, or is centuries away
     /// (that last one usually means milliseconds where seconds were wanted).
     CalendarUpsideDown = 14,
+    /// The key to the potting shed was thrown away. This code is the tree's last, and there is no gardener
+    /// left to ask.
+    SealedForGood = 15,
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -181,8 +210,8 @@ impl ArborStellaris {
     /// gardener's name, whatever the calendar says, so the crown is never up for grabs. The elf proofreads
     /// it like any other. Fair is fair.
     ///
-    /// These are the gardener's only decisions, and this is the only day to make them. Planting gives no
-    /// powers at all: from here on the gardener is one more elf with one star, like everyone else.
+    /// These are the gardener's only decisions about the tree, and this is the only day to make them. The
+    /// gardener also leaves with the key to the potting shed: see `upgrade` and `seal`.
     pub fn __constructor(
         env: Env,
         gardener: Address,
@@ -204,7 +233,50 @@ impl ArborStellaris {
             last_call,
         };
         env.storage().instance().set(&Shelf::Season, &season);
+        env.storage().instance().set(&Shelf::Gardener, &gardener);
         hang(&env, gardener, THE_TOP, 0, greeting)?;
+        Ok(())
+    }
+
+    /// Who holds the key to the potting shed: the one address that may replace the tree's code. Nobody,
+    /// once the key has been thrown away.
+    pub fn gardener(env: Env) -> Option<Address> {
+        env.storage().instance().get(&Shelf::Gardener)
+    }
+
+    /// Repots the tree: replaces its code with new code, which must already be uploaded to the network
+    /// and is named here by its hash.
+    ///
+    /// Only the gardener may, and has to sign. The tree keeps its address and every star on it; what
+    /// changes is the code that reads and writes them, from the next call on. So this can mend a fault,
+    /// and it could equally do harm: new code is not bound by anything this code promises. That is why
+    /// each repotting is announced (`Repotted`), why the new code's hash is public, and why the key can
+    /// be thrown away (`seal`).
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), Coal> {
+        let gardener = Self::gardener(env.clone()).ok_or(Coal::SealedForGood)?;
+        gardener.require_auth();
+
+        Repotted {
+            gardener,
+            new_code: new_wasm_hash.clone(),
+        }
+        .publish(&env);
+        env.deployer()
+            .update_current_contract(ContractExecutable::Wasm(new_wasm_hash));
+        Ok(())
+    }
+
+    /// Throws the key to the potting shed away. For good: there is no spare, and no way to cut a new one.
+    ///
+    /// Only the gardener may, and has to sign. Afterwards `upgrade` refuses everybody, `gardener`
+    /// answers "nobody", and the tree's code is fixed forever. A good thing to do once the tree has stood
+    /// a while without trouble, and not a moment before.
+    pub fn seal(env: Env) -> Result<(), Coal> {
+        let gardener = Self::gardener(env.clone()).ok_or(Coal::SealedForGood)?;
+        gardener.require_auth();
+
+        env.storage().instance().remove(&Shelf::Gardener);
+        Sealed { gardener }.publish(&env);
         Ok(())
     }
 
@@ -408,8 +480,10 @@ fn keep_the_lights_on(env: &Env) {
 /// Whole words the elf refuses. Lower-case, hats off (é is e), and й and ё written as и and е, because that
 /// is how the elf reads them.
 ///
-/// This list can never be changed once the tree is planted, and nobody can overrule the elf. So it is kept
-/// to words that are rude in their own language and innocent in no other. Left out on purpose, among others:
+/// This list is part of the tree's code. Nobody can overrule the elf, and the only way to change the
+/// list is to repot the whole tree (see `upgrade`), which is not done lightly and cannot be done at all
+/// once the key is thrown away. So it is kept to words that are rude in their own language and innocent
+/// in no other. Left out on purpose, among others:
 /// "ass" (the donkey in the stable), "slut" and "sluts" (Swedish: the end, at last), "skank" (Swedish
 /// "skänk", a gift), "pute" (Norwegian for pillow), "fick" (Swedish for "got"), "suka" (Indonesian for
 /// "like"), "kkk" (how Brazil laughs), "porn" (a Thai name), "amk" (a Finnish college), "kys" (Danish for

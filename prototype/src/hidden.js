@@ -1,6 +1,6 @@
 // Greetings this page does not show.
 //
-// Nobody can remove a greeting from the tree, the gardener included. What this page can do is decline to
+// The contract has no way to remove a greeting from the tree. What this page can do is decline to
 // display one. A star listed here keeps its place and still counts, but the page shows it as a small plain
 // point with no words and no address, and leaves it out of the catalogue and the latest entries. Anyone who
 // reads the contract directly, or uses a block explorer, still sees the original.

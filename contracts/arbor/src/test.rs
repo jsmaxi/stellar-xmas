@@ -251,6 +251,81 @@ fn not_a_star_before_december() {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+//  The key to the potting shed
+// ---------------------------------------------------------------------------------------------------------
+
+/// A tree in a world of real signatures, and its gardener.
+fn plant_with_gardener<'a>() -> (Env, ArborStellarisClient<'a>, Address) {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(ADVENT);
+    let gardener = Address::generate(&env);
+    let id = sow(&env, &gardener, FIRST_CALL, LAST_CALL, FROM_THE_TOP);
+    let tree = ArborStellarisClient::new(&env, &id);
+    (env, tree, gardener)
+}
+
+/// The hash of some code that was never uploaded anywhere.
+fn code_nobody_has(env: &Env) -> BytesN<32> {
+    BytesN::from_array(env, &[7; 32])
+}
+
+#[test]
+fn the_gardener_holds_the_key() {
+    let (env, tree, gardener) = plant_with_gardener();
+    assert_eq!(tree.gardener(), Some(gardener.clone()));
+
+    // Repotting asks for the gardener's signature, and nobody else's. With it, the tree's own checks
+    // are satisfied; what stops this particular repotting is the network, which has never heard of the
+    // code. (A real repotting, with real code, is tried against the built contract outside these tests.)
+    let refused = tree.try_upgrade(&code_nobody_has(&env));
+    assert!(
+        matches!(refused, Err(Err(_))),
+        "the network should refuse code it does not have, not the tree: {refused:?}"
+    );
+    // Nothing happened to the tree.
+    assert_eq!(tree.gardener(), Some(gardener));
+    assert_eq!(tree.count(), 1);
+}
+
+#[test]
+fn nobody_else_gets_into_the_potting_shed() {
+    let (env, tree, gardener) = plant_with_gardener();
+    // From here on signatures have to be real, and nobody gives one.
+    env.set_auths(&[]);
+
+    assert!(tree.try_upgrade(&code_nobody_has(&env)).is_err());
+    assert!(tree.try_seal().is_err());
+    assert_eq!(tree.gardener(), Some(gardener));
+}
+
+#[test]
+fn the_key_can_be_thrown_away_for_good() {
+    let (env, tree, gardener) = plant_with_gardener();
+
+    tree.seal();
+    // It was the gardener's signature that was asked for, and it was announced.
+    assert_eq!(env.auths()[0].0, gardener);
+    let sealed = Sealed {
+        gardener: gardener.clone(),
+    };
+    assert_eq!(env.events().all(), [sealed.to_xdr(&env, &tree.address)]);
+
+    // Nobody holds the key now, and no code will ever replace this code.
+    assert_eq!(tree.gardener(), None);
+    assert_eq!(
+        tree.try_upgrade(&code_nobody_has(&env)),
+        Err(Ok(Coal::SealedForGood))
+    );
+    // There is nothing left to throw away, either.
+    assert_eq!(tree.try_seal(), Err(Ok(Coal::SealedForGood)));
+
+    // The tree itself carries on as before: the gardener keeps the top star, and stars still go up.
+    assert_eq!(tree.star_of(&gardener), Some(0));
+    assert_eq!(hang_on(&env, &tree, 4, "Sealed with a kiss"), Ok(2));
+}
+
+// ---------------------------------------------------------------------------------------------------------
 //  Hanging stars
 // ---------------------------------------------------------------------------------------------------------
 

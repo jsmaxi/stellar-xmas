@@ -85,11 +85,14 @@ hangs. The star at the very top goes up when the contract is deployed, in the de
 `star`, `stars`, `star_of`, `count`, `is_open` and `rules` read the tree. `water` tops up the storage rent so the
 stars don't expire, and anyone may call it.
 
-There is no admin, no owner and no upgrade. Nobody can remove or edit a greeting, the deployer included.
+No function in the contract removes or edits a greeting, for anyone. The deployer (the "gardener") keeps one
+power: `upgrade` replaces the contract's code, to fix a fault found after deploying. That is a real power,
+since new code is not bound by what the old code promised. Every upgrade is announced by an event, `gardener`
+says who holds the power, and `seal` gives it up for good.
 
 ### Planting the tree
 
-Deploy the contract. Four things are decided here, once, and can never be changed afterwards:
+Deploy the contract. Four things are decided here, once. The contract has no function to change them:
 
 | Argument | What it sets |
 |---|---|

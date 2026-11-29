@@ -94,7 +94,7 @@ const sampleParam = LOCAL ? new URLSearchParams(location.search).get('sample') :
 const sampleCount = net => sampleParam === null || !Number.isFinite(Number(sampleParam))
   ? NETWORKS[net].sample.count : Math.max(0, Math.min(N, Math.floor(Number(sampleParam))));
 // --- Greetings this page doesn't show ---
-// Nothing can be removed from the tree, but the page can decline to display a greeting: one on the hide
+// The contract has no way to remove a greeting, but the page can decline to display one: one on the hide
 // list, or one its own filter would have refused (see veil.js). Such a star is "veiled". It keeps its place
 // and still counts; it is drawn as a small plain point, without words or address.
 

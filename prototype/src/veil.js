@@ -1,6 +1,6 @@
 // Decides whether a greeting is shown.
 //
-// Nothing can be removed from the tree, but nothing obliges this site to display it either. A star is "veiled"
+// The contract has no way to remove a greeting, but nothing obliges this site to display one. A star is "veiled"
 // when it is on the hide list (hidden.js), or when the page's own filter (moderation.js) would not have let
 // its greeting through, which happens when somebody skips the page and talks to the contract directly.
 //

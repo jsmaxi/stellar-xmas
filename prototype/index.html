@@ -139,9 +139,13 @@
       <h2 id="notice-h">About this tree</h2>
       <dl class="notice-list">
         <dt>Greetings are public and permanent</dt>
-        <dd>A charted greeting is written to the Stellar network together with your wallet address. Afterwards
-          nobody can edit or remove it: not you, not us, not anyone. Leave out anything personal, about yourself
-          or about someone else.</dd>
+        <dd>A charted greeting is written to the Stellar network together with your wallet address. You can't
+          edit or remove it afterwards, and the contract has no way to do so for anyone. Leave out anything
+          personal, about yourself or about someone else.</dd>
+        <dt>The contract can be upgraded</dt>
+        <dd>Whoever deployed the contract can replace its code, to fix a fault. Every such change is announced
+          on the network. That power could in principle be used to change what the tree holds, and it lasts
+          until its holder gives it up, which can't be undone.</dd>
         <dt>This page may decline to show a greeting</dt>
         <dd>It checks greetings before they are sent, and it can hide one later. A hidden greeting is still on
           the network, where anyone can read it.</dd>
@@ -250,7 +254,7 @@
               hidden>Disconnect</button></dd>
         </div>
       </dl>
-      <p class="fine">One star per wallet. Greetings are public and can't be edited or removed. By charting you
+      <p class="fine">One star per wallet. Greetings are public, and you can't edit or remove yours. By charting you
         agree to <button class="link" id="notice-open-sign">the terms</button>.</p>
       <p class="err" id="sign-err" role="alert"></p>
       <div class="actions">

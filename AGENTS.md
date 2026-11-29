@@ -57,7 +57,7 @@ stellar contract invoke \
 The `arbor` contract has a constructor: `--gardener` must be the same account as `--source-account`, or the
 deploy fails. `--first_call` and `--last_call` are the season, in seconds since 1970 UTC (the example is
 1 December 2026 to the end of 6 January 2027; a `first_call` in the past opens the tree at once), and
-`--greeting` is what the top star says. None of the four can be changed after deploying. `stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
+`--greeting` is what the top star says. No function changes any of the four after deploying. `stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
 
 ## The `arbor` contract
 
@@ -69,10 +69,15 @@ The greeting tree. One star per wallet, one star per branch, 1,000 branches.
   It works only during the season. The page reads the season from `rules()`; it does not hard-code it.
 - `star(place)`, `stars(from, how_many)`, `star_of(author)`, `count()`, `is_open()` and `rules()` read the tree.
 - `water(from, how_many)` extends the storage lifetime of the tree and its stars. Anyone may call it.
+- `gardener()`, `upgrade(new_wasm_hash)` and `seal()`: see the first point below.
 
 Things to keep as they are unless the user asks otherwise:
 
-- No admin, no owner, no upgrade and no way to remove a greeting. This is deliberate.
+- The gardener (the deployer) has exactly one power: `upgrade(new_wasm_hash)` replaces the contract's code,
+  and `seal()` gives that power up for good. `gardener()` says who holds it. Do not add any other power:
+  no function removes or edits a greeting, changes the season, or acts for somebody else. This is deliberate.
+- Because an upgrade can change anything, the page's notice (`prototype/index.html`) and the README say
+  plainly that the contract can be upgraded. Keep those statements true if this ever changes.
 - The limits (3 to 140 bytes, 1,000 places) match `prototype/src/main.js`, and the
   error numbers of `Coal` match the `COAL` table there. Change both together.
 - The sets of invisible characters (`is_invisible_ink`, `is_hushed`, `is_a_flag_tag`) match the ones in
@@ -80,9 +85,9 @@ Things to keep as they are unless the user asks otherwise:
 - `contracts/arbor/src/greetings.txt` is the book of test greetings. `cargo test` checks the contract against
   it, and `node tools/check-filters.mjs` checks the page against it and against the contract's own word
   lists. After touching either filter, add lines to the book and run both.
-- The word lists in `lib.rs` are the cautious core of the ones in `prototype/src/moderation.js`. The contract
-  can never be changed once deployed and nobody can overrule it, so a word goes in only if it is innocent in
-  no language; the page holds those plus more (marked "page only"). Change the shared words in both files.
+- The word lists in `lib.rs` are the cautious core of the ones in `prototype/src/moderation.js`. Changing
+  the contract's list means an upgrade, and nobody can overrule the contract, so a word goes in only if it is
+  innocent in no language; the page holds those plus more (marked "page only"). Change the shared words in both files.
   Before adding a word, check what it means elsewhere, and what it looks like once accents are removed and
   doubled letters are squeezed. Both files list the words that were left out and why.
 - `chart` does not top up the rent of the contract itself, only of the new star. That bill can be large and

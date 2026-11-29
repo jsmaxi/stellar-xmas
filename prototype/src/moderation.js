@@ -4,8 +4,9 @@
 // obvious cases (swearing, slurs, links, contact details, pasted secret keys, hidden characters) and is biased
 // towards NOT flagging innocent text, because greetings arrive in many languages.
 //
-// The contract (contracts/arbor/src/lib.rs) runs its own, shorter version of these lists. The contract can never
-// be changed after it is deployed, so it only holds words that are safe in every language we could think of.
+// The contract (contracts/arbor/src/lib.rs) runs its own, shorter version of these lists. Changing the contract
+// means replacing its code on the network, which is not done lightly and stops being possible once its gardener
+// seals it. So it only holds words that are safe in every language we could think of.
 // This page can be updated any day, so it holds those and more. Anything marked "page only" below is not in the
 // contract. Anything else you add or remove here should be added or removed there too.
 //
