@@ -690,9 +690,9 @@ function setNetwork(next) {
   if (walletModule) walletModule.then(w => { if (w.setNetwork(network)) location.reload(); }).catch(() => { });
 }
 
-// The catalogue's order: 'place' (by number, from the crown down), 'latest' (the newest first) or 'shine'
-// (the most brightened first). Stars that tie are listed by number.
-let catOrder = 'place';
+// The catalogue's order: 'latest' (the newest first, which is how it opens), 'place' (by number, from the
+// crown down) or 'shine' (the most brightened first). Stars that tie are listed by number.
+let catOrder = 'latest';
 function buildCat() {
   const q = $('#search').value.trim().toLowerCase();
   // "Brightest" is offered only where stars can be brightened. Elsewhere that choice falls back to numbers.
