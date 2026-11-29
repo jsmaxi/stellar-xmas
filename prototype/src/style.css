@@ -991,15 +991,38 @@ textarea:focus-visible,
     width: 100%;
   }
 
+  /* --covered is how much of the bottom of the window the on-screen keyboard hides, and --seen how tall the
+     part still in view is (main.js keeps both up to date). The sheet stands on top of the keyboard and
+     never grows taller than what can be seen, so nothing of it ends up underneath. */
   .sheet {
     top: auto;
+    bottom: var(--covered, 0px);
     left: 0;
     width: 100%;
-    max-height: 88dvh;
+    max-height: min(88dvh, calc(var(--seen, 100dvh) - 6px));
     border-left: 0;
     border-top: 1px solid var(--line);
     transform: translateY(102%);
     padding: 24px 26px 26px;
+    overscroll-behavior: contain;
+  }
+
+  /* While the keyboard is up there is no room to spare. The title and the three steps step aside, so that
+     the text box, the count, the starlight and the button all fit above the keyboard without being cut
+     off. If that is still not enough, the "New entry" line goes too. They come back when the keyboard
+     closes. */
+  body.typing .sheet {
+    padding-bottom: 16px;
+  }
+
+  body.typing .sheet>.head {
+    margin-bottom: 16px;
+  }
+
+  body.typing .sheet>h2,
+  body.typing .sheet>.steps,
+  body.typing.cramped .sheet>.head {
+    display: none;
   }
 
   body.composing .top {

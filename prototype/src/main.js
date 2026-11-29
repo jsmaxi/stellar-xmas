@@ -182,7 +182,8 @@ function target() {
   const m = W <= 760;
   const x0 = (!m && document.body.classList.contains('cataloguing')) ? cat.offsetWidth : 0;
   const x1 = (!m && composing) ? W - sheet.offsetWidth : W;
-  const y1 = (m && composing) ? H - sheet.offsetHeight : H;
+  // On a phone the sheet rises from the bottom, and stands on the on-screen keyboard when that is up.
+  const y1 = (m && composing) ? H - covered - sheet.offsetHeight : H;
   const mt = m ? (composing ? 84 : topEl.offsetHeight + 96) : Math.max(128, H * 0.16);
   const clear = H - ctaEl.getBoundingClientRect().top + 18;
   const mb = m ? (composing ? 26 : clear) : Math.max(clear, H * 0.17);
@@ -654,7 +655,12 @@ function openCat() {
   closeSheet();
   document.body.classList.add('cataloguing'); cat.inert = false;
   $('#v-cat').setAttribute('aria-pressed', 'true'); $('#v-atlas').setAttribute('aria-pressed', 'false');
-  buildCat(); $('#search').focus({ preventScroll: true });
+  buildCat();
+  // With a keyboard on the desk, the search box is ready to type in. On a phone or tablet that would throw
+  // the on-screen keyboard up over half the list, so there the close button takes the focus instead: it
+  // still puts keyboard and screen-reader users inside the panel, and tapping the search box opens the keyboard.
+  const typist = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  $(typist ? '#search' : '#cat-close').focus({ preventScroll: true });
 }
 function closeCat() {
   document.body.classList.remove('cataloguing'); cat.inert = true;
@@ -678,6 +684,8 @@ function setStep(s) {
   const order = ['write', 'place', 'sign'], at = s === 'sending' || s === 'done' ? 3 : order.indexOf(s);
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.pane === s));
   document.querySelectorAll('#steps li').forEach((li, i) => { li.classList.toggle('on', i === at); li.classList.toggle('done', i < at); });
+  // Leaving the text box behind closes the on-screen keyboard with it.
+  if (s !== 'write') $('#msg').blur();
   if (s === 'place') { if (chosen === null) chosen = suggest(); showPlace(); }
   if (s === 'sign') {
     $('#s-msg').textContent = greeting();
@@ -841,6 +849,38 @@ async function disconnectWallet() {
 }
 const walletError = err => (err && typeof err.message === 'string' && err.message) || 'The wallet didn’t connect. Try again.';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// --- The on-screen keyboard ---
+// On a phone the keyboard slides up over the bottom of the page, exactly where the sheet with the text box
+// sits. Browsers report what is still in view (the "visual viewport"); from that the page works out how much
+// of its bottom is covered, and the stylesheet stands the sheet on top of the keyboard (see --covered there).
+// While the greeting is being typed, the sheet is also scrolled so the text box sits at the top of what is
+// visible, with the count, any warning and the button below it.
+let covered = 0;
+const touchy = matchMedia('(hover: none), (pointer: coarse)').matches;
+function seeKeyboard() {
+  const view = window.visualViewport;
+  covered = view ? Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop)) : 0;
+  const root = document.documentElement.style;
+  root.setProperty('--covered', covered + 'px');
+  const seen = view ? view.height : window.innerHeight;
+  root.setProperty('--seen', Math.round(seen) + 'px');
+  const typing = touchy && document.activeElement === $('#msg') && document.body.classList.contains('composing');
+  document.body.classList.toggle('typing', typing);
+  // If the sheet still doesn't fit above the keyboard, its top line makes way as well (see the stylesheet).
+  document.body.classList.remove('cramped');
+  if (typing && sheet.scrollHeight > sheet.clientHeight + 1) document.body.classList.add('cramped');
+  // Bring the text box's label to the top edge of the sheet, wherever the sheet has been scrolled to so far.
+  if (typing) sheet.scrollTop += $('label[for="msg"]').getBoundingClientRect().top - sheet.getBoundingClientRect().top - 16;
+}
+if (window.visualViewport) for (const change of ['resize', 'scroll']) window.visualViewport.addEventListener(change, seeKeyboard);
+window.addEventListener('resize', seeKeyboard);
+$('#msg').addEventListener('focus', () => {
+  seeKeyboard();
+  // The keyboard takes a moment to slide up, and not every browser says when it has finished.
+  for (const later of [150, 350, 700]) setTimeout(seeKeyboard, later);
+});
+$('#msg').addEventListener('blur', () => setTimeout(seeKeyboard, 50));
+
 function openSheet() {
   if (mine !== null) { select(mine, true); return; }
   if (closed || tooEarly() || stars.size >= N || treeState() === 'loading' || treeState() === 'failed') return;
