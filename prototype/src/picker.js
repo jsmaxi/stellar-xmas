@@ -13,8 +13,8 @@ let dialog = null, listEl = null, statusEl = null, settle = null, openId = 0;
 let eyebrowEl = null, titleEl = null, hintEl = null, fineEl = null;
 // What the dialog says in each of its two uses.
 const WORDS = {
-  wallet: { eyebrow: 'Sign your greeting', title: 'Choose a wallet', hint: 'Your keys never leave your wallet.', fine: 'Connecting shares only your public address.' },
-  account: { eyebrow: 'Your Ledger', title: 'Choose an account', hint: 'These are the first ten accounts on the device.', fine: 'One star per account. Pick the one your star should belong to.' },
+  wallet: { eyebrow: 'Your wallet', title: 'Choose a wallet', hint: 'Your keys never leave your wallet.', fine: 'Connecting shares only your public address.' },
+  account: { eyebrow: 'Your Ledger', title: 'Choose an account', hint: 'These are the first ten accounts on the device.', fine: 'Pick the account to use on this tree. One star per account.' },
 };
 function say(use) {
   eyebrowEl.textContent = WORDS[use].eyebrow; titleEl.textContent = WORDS[use].title;

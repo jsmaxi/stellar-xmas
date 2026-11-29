@@ -1,5 +1,5 @@
-// Everything the page says to the tree's contract goes through this file: reading the stars, working out what
-// charting one will cost, and sending the signed transaction. main.js loads it on demand, and only on a
+// Everything the page says to the tree's contract goes through this file: reading the stars and how bright
+// each has been made, working out what charting or brightening one will cost, and sending the signed transaction. main.js loads it on demand, and only on a
 // network where the tree is planted (see config.js), because the Stellar SDK it needs is large.
 //
 // Written against @stellar/stellar-sdk 17. That version changed how low-level values are read (properties
@@ -64,15 +64,25 @@ function refusal(text) {
 
 // --- Reading ---
 
-// The storage key of the star on one place: the contract's Shelf::Star(place).
-function starKey(network, place) {
+// The storage key of something the contract keeps: one of the entries of its Shelf (see lib.rs), given as
+// the entry's name followed by whatever it is filed under.
+const symbol = name => nativeToScVal(name, { type: 'symbol' }), u32 = number => nativeToScVal(number, { type: 'u32' });
+function shelfKey(network, ...parts) {
   const durability = xdr.ContractDataDurability.persistent;
   return xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
     contract: new Address(CHAIN[network].contract).toScAddress(),
-    key: nativeToScVal([nativeToScVal('Star', { type: 'symbol' }), nativeToScVal(place, { type: 'u32' })]),
+    key: nativeToScVal(parts),
     durability: typeof durability === 'function' ? durability() : durability,
   }));
 }
+// Shelf::Star(place): the star on one place.
+const starKey = (network, place) => shelfKey(network, symbol('Star'), u32(place));
+// Shelf::Shine(place): how many wallets have brightened the star there. Absent until somebody has.
+const shineKey = (network, place) => shelfKey(network, symbol('Shine'), u32(place));
+// Shelf::Shone(admirer, place): there if and only if that wallet has brightened that star.
+const shoneKey = (network, admirer, place) => shelfKey(network, symbol('Shone'), new Address(admirer).toScVal(), u32(place));
+// A key as text, to tell which answer belongs to which question.
+const written = key => typeof key.toXdr === 'function' ? key.toXdr('base64') : key.toXDR('base64');
 // The value stored in a ledger entry the RPC server returned.
 function stored(entry) {
   const data = entry.val;
@@ -82,8 +92,9 @@ function stored(entry) {
 const text = value => typeof value === 'string' ? value : new TextDecoder().decode(value);
 
 /**
- * Every star on the tree: [{ slot, addr, msg, tint, at }], `at` in milliseconds.
- * Five requests of 200 places each. A star that has been archived for lack of rent is not returned, so its
+ * Every star on the tree: [{ slot, addr, msg, tint, at, shine }], `at` in milliseconds. `shine` is how many
+ * wallets have brightened the star, or null if that could not be read this time.
+ * Five requests of 200 places each, then one more for every 200 stars found. A star that has been archived for lack of rent is not returned, so its
  * place looks free here; the contract still knows better and will refuse a second star there.
  */
 export async function readTree(network) {
@@ -100,7 +111,36 @@ export async function readTree(network) {
         if (star) found.push(star);
       }
     }
+    // The stars are worth showing even if their brightness can't be had right now.
+    const shine = await readShine(network, found.map(star => star.slot)).catch(() => null);
+    for (const star of found) star.shine = shine ? shine.get(star.slot) || 0 : null;
     return found;
+  } catch (err) { throw networkProblem(err); }
+}
+// How many wallets have brightened the star on each of these places, as a Map from place to count. A place
+// nobody has brightened is not in it, and neither is anything on a tree planted before brightening existed.
+async function readShine(network, places) {
+  const requests = [];
+  for (let from = 0; from < places.length; from += PER_REQUEST) {
+    const asked = new Map(places.slice(from, from + PER_REQUEST).map(place => [place, shineKey(network, place)]));
+    const placeOf = new Map([...asked].map(([place, key]) => [written(key), place]));
+    requests.push(ask(network, rpcServer => rpcServer.getLedgerEntries(...asked.values())).then(({ entries }) => {
+      const some = [];
+      for (const entry of entries || []) {
+        const place = placeOf.get(written(entry.key)), count = Number(scValToNative(stored(entry)));
+        if (place !== undefined && Number.isInteger(count) && count > 0) some.push([place, count]);
+      }
+      return some;
+    }));
+  }
+  return new Map((await Promise.all(requests)).flat());
+}
+
+/** Whether this wallet has brightened the star on this place. */
+export async function hasBrightened(network, admirer, place) {
+  try {
+    const { entries } = await ask(network, rpcServer => rpcServer.getLedgerEntries(shoneKey(network, admirer, place)));
+    return !!(entries && entries.length);
   } catch (err) { throw networkProblem(err); }
 }
 // One ledger entry as the page's idea of a star, or null for anything that is not shaped like one.
@@ -116,23 +156,27 @@ function starFrom(entry) {
 const NOBODY = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 
 /**
- * When this tree's season opens and closes, as { opens, closes } in milliseconds, and how many starlights it
- * takes, as `glows`. The gardener chose them
- * when the contract was deployed, and they never change, so one answer is good for as long as the page is open.
+ * What this tree says about itself: when its season opens and closes, as { opens, closes } in milliseconds,
+ * how many starlights it takes, as `glows`, and whether its stars can be brightened, as `brightens`. The
+ * season was chosen when the contract was deployed and never changes. The rest changes only if the contract
+ * is upgraded, so one answer is good for as long as the page is open.
  */
 export async function readSeason(network) {
   try {
     return await ask(network, async rpcServer => {
-      const draft = new TransactionBuilder(new Account(NOBODY, '0'), { fee: BASE_FEE, networkPassphrase: CHAIN[network].passphrase })
-        .addOperation(new Contract(CHAIN[network].contract).call('rules')).setTimeout(VALID_FOR).build();
-      const simulation = await rpcServer.simulateTransaction(draft);
+      const wonder = (...call) => rpcServer.simulateTransaction(new TransactionBuilder(new Account(NOBODY, '0'), { fee: BASE_FEE, networkPassphrase: CHAIN[network].passphrase })
+        .addOperation(new Contract(CHAIN[network].contract).call(...call)).setTimeout(VALID_FOR).build());
+      const simulation = await wonder('rules');
       if (rpc.Api.isSimulationError(simulation) || !simulation.result) throw new Error('rules: ' + (simulation.error || 'no answer'));
       const rules = scValToNative(simulation.result.retval);
       const opens = Number(rules.first_call) * 1000, closes = Number(rules.last_call) * 1000;
       if (!Number.isFinite(opens) || !Number.isFinite(closes) || !(opens < closes)) throw new Error('rules: not a season');
       // How many starlights this tree takes. An older tree knows three; the page offers only what the tree does.
       const glows = Number(rules.glows);
-      return { opens, closes, glows: Number.isInteger(glows) && glows > 0 ? Math.min(glows, STARLIGHTS) : 3 };
+      // A tree planted before brightening existed has no "shine" to ask about, and says so by refusing.
+      const shine = await wonder('shine', u32(0));
+      const brightens = !rpc.Api.isSimulationError(shine) && !!shine.result;
+      return { opens, closes, glows: Number.isInteger(glows) && glows > 0 ? Math.min(glows, STARLIGHTS) : 3, brightens };
     });
   } catch (err) { throw networkProblem(err); }
 }
@@ -155,27 +199,36 @@ export async function readStar(network, place) {
  * Resolves with { xdr, fee, expires }: the transaction ready for signing, its total fee in XLM, and the
  * time (ms) after which it should be worked out again. Rejects with a ChainProblem.
  */
-export async function quote(network, { author, place, glow, greeting }) {
+export function quote(network, { author, place, glow, greeting }) {
+  return prepare(network, author, 'chart',
+    new Address(author).toScVal(), u32(place), u32(glow), nativeToScVal(greeting, { type: 'string' }));
+}
+
+/**
+ * The same for brightening the star on `place` in the name of `admirer`: the contract's own checks (not your
+ * own star, not twice, in season) run here, and the answer has the same shape as quote's.
+ */
+export function quoteBrighten(network, { admirer, place }) {
+  return prepare(network, admirer, 'brighten', new Address(admirer).toScVal(), u32(place));
+}
+
+// Builds a call to the contract in the name of `source`, dry-runs it and returns it ready for signing.
+async function prepare(network, source, ...call) {
   try {
     // The whole exchange goes to one server: the account's details and the dry run have to agree.
     return await ask(network, async rpcServer => {
       let account;
-      try { account = await rpcServer.getAccount(author); }
+      try { account = await rpcServer.getAccount(source); }
       catch (err) {
         // "No such account" is an answer, and every other server would give the same one.
         if (err && (err.code === 404 || /not found/i.test(String(err.message || err)))) throw new ChainProblem('no-account', 'This wallet has no account on this network yet.');
         throw err;
       }
-      const call = new Contract(CHAIN[network].contract).call('chart',
-        new Address(author).toScVal(),
-        nativeToScVal(place, { type: 'u32' }),
-        nativeToScVal(glow, { type: 'u32' }),
-        nativeToScVal(greeting, { type: 'string' }));
       const draft = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: CHAIN[network].passphrase })
-        .addOperation(call).setTimeout(VALID_FOR).build();
+        .addOperation(new Contract(CHAIN[network].contract).call(...call)).setTimeout(VALID_FOR).build();
       const simulation = await rpcServer.simulateTransaction(draft);
       if (rpc.Api.isSimulationError(simulation)) throw refusal(simulation.error);
-      if (rpc.Api.isSimulationRestore(simulation)) throw new ChainProblem('asleep', 'Part of the tree needs watering before a star can go up.');
+      if (rpc.Api.isSimulationRestore(simulation)) throw new ChainProblem('asleep', 'Part of the tree needs watering first.');
       const ready = rpc.assembleTransaction(draft, simulation).build();
       // The fee on the assembled transaction is the whole of it: the base fee plus what the contract call costs.
       return { xdr: ready.toXDR(), fee: Number(ready.fee) / 1e7, expires: Date.now() + QUOTE_GOOD_FOR };
@@ -187,7 +240,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * Sends a signed transaction and waits until the network has settled it, for up to about a minute.
- * Resolves with the number of stars on the tree afterwards. Rejects with a ChainProblem.
+ * Resolves with { hash, count }: the transaction's hash and the number the contract answered with (the stars
+ * on the tree after charting, or how bright the star is after brightening). Rejects with a ChainProblem.
  */
 export async function submit(network, signedXdr) {
   let sent;

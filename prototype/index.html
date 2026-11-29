@@ -142,6 +142,9 @@
         <dd>A charted greeting is written to the Stellar network together with your wallet address. You can't
           edit or remove it afterwards, and the contract has no way to do so for anyone. Leave out anything
           personal, about yourself or about someone else.</dd>
+        <dt>So is brightening a star</dt>
+        <dd>Brightening someone's star records your wallet address beside it on the network, once per star. It
+          can't be undone either, and it costs a network fee of its own.</dd>
         <dt>The contract can be upgraded</dt>
         <dd>Whoever deployed the contract can replace its code, to fix a fault. Every such change is announced
           on the network. That power could in principle be used to change what the tree holds, and it lasts
@@ -180,8 +183,14 @@
       <a class="addr" id="card-addr" target="_blank" rel="noopener noreferrer"
         title="View this account on Stellar Expert (opens in a new tab)"></a>
       <span id="card-date"></span>
+      <span id="card-shine-n" hidden></span>
     </p>
-    <div class="card-actions"><button class="link" id="card-copy">Copy link</button></div>
+    <div class="card-actions">
+      <button class="link glint" id="card-shine" hidden><i class="spark" aria-hidden="true"></i><span
+          id="card-shine-label">Brighten</span></button>
+      <button class="link" id="card-copy">Copy link</button>
+    </div>
+    <p class="card-note" id="card-note" role="status"></p>
   </div>
 
   <div class="label" id="label" aria-hidden="true">
@@ -293,7 +302,14 @@
       <h2 id="cat-h">Catalogue of stars</h2>
       <input class="search" id="search" type="search" maxlength="80" placeholder="Search a greeting, number or address"
         aria-label="Search the catalogue">
-      <p class="count" id="cat-count"></p>
+      <div class="cat-bar">
+        <p class="count" id="cat-count"></p>
+        <div class="seg sort" id="cat-sort" role="group" aria-label="Order of the catalogue">
+          <button type="button" data-sort="place" aria-pressed="true">By number</button>
+          <button type="button" data-sort="latest" aria-pressed="false">Latest</button>
+          <button type="button" data-sort="shine" aria-pressed="false">Brightest</button>
+        </div>
+      </div>
     </header>
     <ol class="rows" id="cat-rows"></ol>
   </aside>

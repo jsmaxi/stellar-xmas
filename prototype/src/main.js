@@ -85,6 +85,8 @@ function sampleTree({ seed, count }) {
   for (let k = 0; k < count; k++) {
     const r = rnd();
     const e = { slot: order[k], msg: POOL[Math.floor(rnd() * POOL.length)], addr: fakeAddr(), tint: r < 0.24 ? 0 : r < 0.62 ? 1 : r < 0.8 ? 2 : r < 0.88 ? 3 : r < 0.95 ? 4 : 5, mag: 0.75 + Math.pow(rnd(), 2.2) * 1.1, at: Date.now() - (count - k) * 47 * 60000 };
+    // The largest of the invented stars have been brightened, by up to thirty invented wallets.
+    e.shine = e.mag > 1.3 ? 1 + Math.round((e.mag - 1.3) / 0.55 * 30) : 0;
     stars.set(e.slot, e); arrivals.push(e);
   }
   return { stars, arrivals };
@@ -126,7 +128,7 @@ let rot = 0.6, vel = 0, rotGoal = null, dragging = false;
 // way the visitor last turned it.
 let spin = 1;
 let hover = null, selected = null, chosen = null, step = null, mine = null, labelKey = '';
-let cardKey = '', emptyShown = false, burst = null;
+let cardKey = '', cardSlot = null, emptyShown = false, burst = null;
 
 // --- Season ---
 // The top star lights on Christmas Day, at the visitor's own midnight, and then stays lit. When charting
@@ -163,6 +165,8 @@ function showSeason() {
     : christmas ? 'Merry Christmas · open until ' + lastDay()
       : n + (n === 1 ? ' night' : ' nights') + ' to Christmas';
   showWallet();
+  // Whether stars can be brightened depends on the season too, and on what the tree has said about itself.
+  showShine(); if (cardSlot !== null) askShone(cardSlot);
 }
 
 function resize() {
@@ -313,20 +317,24 @@ function draw(time) {
     }
     const tw = still ? 1 : 0.84 + 0.16 * Math.sin(time * (1.1 + (i % 7) * 0.23) + i * 12.9898);
     const alpha = (0.14 + 0.86 * Math.pow(z, 1.4)) * tw * (placing ? 0.55 : 1);
-    const r = (0.9 + e.mag * 1.15) * (0.42 + 0.9 * z) * scale;
+    // A star somebody has brightened is a little larger, has a wider halo and grows four rays. All three
+    // grow with the number of wallets that brightened it and level off, so no star drowns its neighbours:
+    // `lit` is 0 for none, about 0.1 for one, 0.5 for six, and never quite 1.
+    const lit = e.shine > 0 ? 1 - Math.exp(-e.shine / 8) : 0;
+    const r = (0.9 + e.mag * 1.15) * (0.42 + 0.9 * z) * scale * (1 + 0.25 * lit);
     ctx.fillStyle = 'rgb(' + TINTS[e.tint].rgb + ')';
-    if (e.mag > 1.1) { ctx.globalAlpha = alpha * 0.1; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 2.8, 0, TAU); ctx.fill(); }
+    if (e.mag > 1.1 || lit) { ctx.globalAlpha = alpha * (0.1 + 0.12 * lit); ctx.beginPath(); ctx.arc(sx[i], sy[i], r * (2.8 + lit), 0, TAU); ctx.fill(); }
     ctx.globalAlpha = alpha;
     ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, TAU); ctx.fill();
-    if (e.mag > 1.3 && z > 0.45) {
-      ctx.strokeStyle = 'rgb(' + TINTS[e.tint].rgb + ')'; ctx.lineWidth = 0.6; ctx.globalAlpha = alpha * 0.55;
-      const f = r * 3.4;
+    if (lit && z > 0.35) {
+      ctx.strokeStyle = 'rgb(' + TINTS[e.tint].rgb + ')'; ctx.lineWidth = 0.6 + 0.5 * lit; ctx.globalAlpha = alpha * (0.5 + 0.35 * lit);
+      const f = r * (2.4 + 2.4 * lit);
       ctx.beginPath(); ctx.moveTo(sx[i] - f, sy[i]); ctx.lineTo(sx[i] + f, sy[i]); ctx.moveTo(sx[i], sy[i] - f); ctx.lineTo(sx[i], sy[i] + f); ctx.stroke();
     }
   }
   ctx.globalAlpha = 1;
 
-  // A newly charted star arrives with a flash, two widening rings and a ring of rays.
+  // A newly charted star arrives with a flash, two widening rings and a ring of rays. So does a brightening.
   if (burst && (time - burst.at > 2.2 || !stars.has(burst.slot))) burst = null;
   if (burst && !still) {
     const age = time - burst.at, bx = sx[burst.slot], by = sy[burst.slot];
@@ -413,10 +421,15 @@ function beside(el, fx, fy, cx, widest) {
 
 // Fills the card for a star, or hides it when given null.
 function setCard(slot) {
-  if (slot === null) { if (cardKey) { cardEl.classList.remove('on'); cardKey = ''; } return; }
-  const key = network + '|' + slot + '|' + (slot === mine);
+  if (slot === null) {
+    if (cardKey || cardSlot !== null) { cardEl.classList.remove('on'); cardKey = ''; cardSlot = null; dropGlint(); }
+    return;
+  }
+  const key = network + '|' + slot + '|' + (slot === mine) + '|' + (address || '');
   if (key === cardKey) return;
   cardKey = key;
+  // A brightening left half done on another star is called off.
+  if (slot !== cardSlot) { cardSlot = slot; dropGlint(); }
   const e = stars.get(slot), veiled = !!e.veil;
   cardEl.classList.toggle('veiled', veiled);
   $('#card-no').textContent = no(slot) + (slot === mine ? ' · your star' : '');
@@ -427,6 +440,7 @@ function setCard(slot) {
   if (veiled) $('#card-addr').removeAttribute('href'); else $('#card-addr').href = explorer(e.addr);
   $('#card-date').textContent = 'Charted ' + new Date(e.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   $('#card-copy').textContent = 'Copy link';
+  showShine(); askShone(slot);
   cardEl.classList.add('on');
 }
 
@@ -535,7 +549,9 @@ function row(e) {
   a.textContent = e.slot === mine ? 'Your wallet' : short(e.addr);
   a.href = explorer(e.addr); a.target = '_blank'; a.rel = 'noopener noreferrer';
   a.title = 'View this account on Stellar Expert (opens in a new tab)';
-  li.append(b, a); return li;
+  li.append(b, a);
+  if (e.shine > 0) li.append(shineChip(e.shine));
+  return li;
 }
 
 function refresh() {
@@ -603,6 +619,14 @@ async function readTreeNow(net, tree) {
     // next read tries again; the contract has the last word either way.
     if (!tree.season) chain.readSeason(net).then(answer => { tree.season = answer; if (net === network) showSeason(); }).catch(() => { });
     const found = (await chain.readTree(net)).map(e => ({ ...e, mag: magnitude(e.slot), veil: veilOf(net, e) }));
+    for (const e of found) {
+      // Brightness that couldn't be read this time stays as it was.
+      if (!Number.isFinite(e.shine)) e.shine = (tree.stars.get(e.slot) || {}).shine || 0;
+      // A star this visitor brightened a moment ago keeps its new count even if the server that answered
+      // hasn't caught up with it yet.
+      const lifted = tree.lifted && tree.lifted.get(e.slot);
+      if (lifted && Date.now() < lifted.until) e.shine = Math.max(e.shine, lifted.shine); else if (lifted) tree.lifted.delete(e.slot);
+    }
     // A star this visitor charted a moment ago stays on screen even if the server that answered hasn't
     // caught up with it yet.
     const own = tree.justCharted;
@@ -652,7 +676,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && st
 // Switches to the other network's tree. Ignored while a star is being charted.
 function setNetwork(next) {
   if (!known(next) || next === network || step === 'sending') return;
-  closeSheet(); closeCat();
+  closeSheet(); closeCat(); dropGlint();
   network = next;
   const tree = treeFor(network);
   stars = tree.stars; arrivals = tree.arrivals; mine = findMine();
@@ -666,16 +690,31 @@ function setNetwork(next) {
   if (walletModule) walletModule.then(w => { if (w.setNetwork(network)) location.reload(); }).catch(() => { });
 }
 
+// The catalogue's order: 'place' (by number, from the crown down), 'latest' (the newest first) or 'shine'
+// (the most brightened first). Stars that tie are listed by number.
+let catOrder = 'place';
 function buildCat() {
   const q = $('#search').value.trim().toLowerCase();
+  // "Brightest" is offered only where stars can be brightened. Elsewhere that choice falls back to numbers.
+  const order = catOrder === 'shine' && !brightens() ? 'place' : catOrder;
+  document.querySelectorAll('#cat-sort button').forEach(b => {
+    if (b.dataset.sort === 'shine') b.hidden = !brightens();
+    b.setAttribute('aria-pressed', String(b.dataset.sort === order));
+  });
+  const first = order === 'shine' ? (a, b) => (b.shine || 0) - (a.shine || 0) : order === 'latest' ? (a, b) => b.at - a.at : () => 0;
   // Veiled stars are left out, and can't be found by searching for their words, number or address.
-  const all = [...stars.values()].filter(e => !e.veil).sort((a, b) => a.slot - b.slot), veiled = stars.size - all.length;
+  const all = [...stars.values()].filter(e => !e.veil).sort((a, b) => first(a, b) || a.slot - b.slot), veiled = stars.size - all.length;
   const hit = q ? all.filter(e => e.msg.toLowerCase().includes(q) || e.addr.toLowerCase().includes(q) || String(e.slot + 1) === q.replace(/^no\.?\s*/, '')) : all;
   $('#cat-count').textContent = hit.length.toLocaleString('en-US') + (hit.length === 1 ? ' entry' : ' entries')
     + (veiled && !q ? ' · ' + veiled.toLocaleString('en-US') + ' not shown' : '');
   if (hit.length) $('#cat-rows').replaceChildren(...hit.map(row));
   else { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'No star matches that search.'; $('#cat-rows').replaceChildren(li); }
 }
+document.querySelectorAll('#cat-sort button').forEach(button => button.addEventListener('click', () => {
+  catOrder = button.dataset.sort;
+  buildCat();
+  $('#cat-rows').scrollTop = 0;
+}));
 function openCat() {
   closeSheet();
   document.body.classList.add('cataloguing'); cat.inert = false;
@@ -777,6 +816,9 @@ const COAL = {
   10: 'That looks like a Stellar secret key. Never share one. Remove it before you go on.',
   11: 'The tree is full: every place has a star.',
   12: 'Charting has closed for this season.',
+  16: 'There is no star on that place.',
+  17: 'That is your own star. You can brighten anyone else’s.',
+  18: 'You have already brightened this star.',
 };
 // The one refusal whose wording depends on the tree: when it opens.
 const notOpenYet = () => 'Charting opens on ' + openingDay() + '.';
@@ -991,6 +1033,174 @@ function restoreDraft() {
   // The same as typing it: the byte count and any warning catch up.
   $('#msg').dispatchEvent(new Event('input'));
 }
+
+// --- Brightening ---
+// A visitor can brighten somebody else's star: one signed transaction, once per wallet per star, for good.
+// How bright a star is (how many wallets have done so) shows on its card, in the catalogue and on the tree,
+// where a brightened star grows rays. On a rehearsal tree it is pretend, like charting.
+//
+// `glint` is the brightening under way on the card, if any: { id, net, slot, state, ... }. state is 'busy'
+// (with a `label` for the button), 'ready' (the fee is on screen, waiting for the second press), 'sending'
+// (signed and on its way: that one can't be called off) or 'failed' (with a `note` saying why).
+let glint = null, glintTry = 0;
+// What is known about who has brightened what: "network|wallet|place" gives true or false, or null while
+// the tree is being asked.
+const shone = new Map();
+const shoneKey = (net, who, slot) => net + '|' + who + '|' + slot;
+// Whether this tree's stars can be brightened at all (one planted before brightening existed can't)...
+function brightens() { return !planted(network) || !!(treeFor(network).season || {}).brightens; }
+// ...and whether they can be right now: like charting, only in season.
+const canBrighten = () => brightens() && !closed && !tooEarly();
+// Calls off whatever has not been sent yet.
+function dropGlint() { if (glint && glint.state !== 'sending') { glint = null; glintTry++; } }
+// How bright a star is, as it is shown beside a greeting: a spark and the number of wallets.
+function shineChip(n) {
+  const chip = document.createElement('span'), spark = document.createElement('i'), words = document.createElement('span');
+  chip.className = 'shine'; spark.className = 'spark'; spark.setAttribute('aria-hidden', 'true');
+  words.className = 'sr'; words.textContent = n === 1 ? ' wallet has brightened this star' : ' wallets have brightened this star';
+  chip.append(spark, n.toLocaleString('en-US'), words);
+  chip.title = 'Brightened by ' + n.toLocaleString('en-US') + (n === 1 ? ' wallet' : ' wallets');
+  return chip;
+}
+// The brightening part of the card: the count, the button and the line under it.
+function showShine() {
+  const go = $('#card-shine'), count = $('#card-shine-n'), note = $('#card-note');
+  const e = cardSlot === null ? null : stars.get(cardSlot);
+  // A veiled star shows no count and can't be brightened from here: the page doesn't promote what it hides.
+  if (!e || e.veil) { go.hidden = true; count.hidden = true; note.textContent = ''; return; }
+  const n = e.shine || 0;
+  count.hidden = n === 0;
+  count.replaceChildren(...(n ? [shineChip(n)] : []));
+  const doing = glint && glint.slot === cardSlot && glint.net === network ? glint : null;
+  const done = !!address && shone.get(shoneKey(network, address, cardSlot)) === true;
+  const own = !!address && e.addr === address;
+  go.hidden = own || !(done || doing || canBrighten());
+  go.disabled = done || (!!doing && (doing.state === 'busy' || doing.state === 'sending'));
+  go.classList.toggle('done', done);
+  $('#card-shine-label').textContent = done ? 'Brightened by you' : !doing || doing.state === 'failed' ? 'Brighten'
+    : doing.state === 'ready' ? 'Sign and brighten' : doing.label;
+  note.textContent = (!done && doing && doing.note) || '';
+  note.classList.toggle('bad', !done && !!doing && doing.state === 'failed');
+}
+// Asks the tree whether the connected wallet has brightened this star already. Once per wallet and star.
+function askShone(slot) {
+  if (!address || !planted(network) || !brightens() || (stars.get(slot) || {}).addr === address) return;
+  const net = network, who = address, key = shoneKey(net, who, slot);
+  if (shone.has(key)) return;
+  shone.set(key, null);
+  loadChain().then(chain => chain.hasBrightened(net, who, slot))
+    .then(yes => { shone.set(key, !!yes); if (net === network) showShine(); })
+    .catch(() => { shone.delete(key); });
+}
+// Why a brightening didn't happen, in the page's words.
+function brightenProblem(err, net) {
+  const kind = err && err.kind, code = err && err.code;
+  return kind === 'coal' ? (code === 12 ? 'Brightening has closed for this season.' : code === 13 ? 'Brightening opens on ' + openingDay() + '.' : COAL[code] || 'The tree refused (reason ' + code + ').')
+    : kind === 'no-account' ? 'This wallet has no account on ' + NETWORKS[net].name + ' yet. Add some XLM to it there first, or switch network at the top of the page.'
+      : kind === 'asleep' ? 'Part of the tree has dried out and needs watering first. Please try again later.'
+        : (err && typeof err.message === 'string' && err.message) || 'Something went wrong. Nothing was sent.';
+}
+// The first press: connect a wallet if none is, check it, and (on a planted tree) put the fee on the card.
+// Nothing is signed here. Signing takes a second, deliberate press with the fee on screen.
+async function brighten() {
+  const slot = cardSlot, net = network, star = slot === null ? null : stars.get(slot);
+  if (!star || star.veil) return;
+  const id = ++glintTry, here = () => id === glintTry;
+  const say = label => { glint = { id, net, slot, state: 'busy', label }; showShine(); };
+  const fail = note => { glint = { id, net, slot, state: 'failed', note }; showShine(); };
+  say('Checking your wallet');
+  let addr = null;
+  try { addr = await connectWallet(choice => { if (here()) say('Waiting for ' + choice.name); }); }
+  catch (err) { if (here()) fail(walletError(err)); return; }
+  if (!here()) return;
+  // Nobody was connected after all, or the wallet turns out to own this star or to have brightened it
+  // before: the card already says so, and there is nothing to send.
+  if (!addr || star.addr === addr || shone.get(shoneKey(net, addr, slot)) === true) { glint = null; showShine(); return; }
+  const wrong = await wrongNetwork();
+  if (!here()) return;
+  if (wrong) { fail(wrong); return; }
+
+  if (!planted(net)) {
+    // Rehearsal: the wallet connection above is real, the rest only pretends to be the ledger.
+    say('Brightening');
+    await wait(1100);
+    if (!here()) return;
+    glint = null;
+    shineUp(net, slot, addr, null);
+    return;
+  }
+  say('Working out the fee');
+  try {
+    const quote = await (await loadChain()).quoteBrighten(net, { admirer: addr, place: slot });
+    if (!here()) return;
+    const fee = xlm(quote.fee) + (net === 'testnet' ? ' test XLM' : ' XLM');
+    glint = { id, net, slot, state: 'ready', addr, quote, note: 'Network fee: ' + fee + '. Brightening is public and can’t be undone.' };
+    showShine();
+  } catch (err) {
+    if (!here()) return;
+    // "Already brightened" is not a failure worth an error: the button simply says so from now on.
+    if (err && err.kind === 'coal' && err.code === 18) { shone.set(shoneKey(net, addr, slot), true); glint = null; showShine(); return; }
+    if (err && err.kind === 'coal' && err.code === 16) loadTree(net);
+    fail(brightenProblem(err, net));
+  }
+}
+// The second press: the wallet signs the transaction whose fee is on the card, and it is sent.
+async function signBrighten({ net, slot, addr, quote }) {
+  const id = ++glintTry, here = () => id === glintTry;
+  let signed, chain;
+  try {
+    const w = await loadWallet();
+    glint = { id, net, slot, state: 'busy', label: 'Waiting for your wallet', note: w.approvalHint() || '' };
+    showShine();
+    signed = await w.sign(quote.xdr, CHAIN[net].passphrase, addr);
+    chain = await loadChain();
+  } catch (err) {
+    if (!here()) return;
+    const said = err && typeof err.message === 'string' ? err.message.trim().replace(/[.!]+$/, '') : '';
+    glint = { id, net, slot, state: 'failed', note: 'The wallet didn’t sign' + (said ? ': ' + said : '') + '. Nothing was sent.' };
+    showShine();
+    return;
+  }
+  if (!here()) return;
+  // From here the transaction is on its way and can't be called back, whatever the visitor does next.
+  glint = { id, net, slot, state: 'sending', label: 'Brightening' };
+  showShine();
+  let count = null, problem = null;
+  try { count = (await chain.submit(net, signed)).count; }
+  catch (err) {
+    // No confirmation is not the same as no brightening: the tree itself knows whether it happened.
+    if (!await chain.hasBrightened(net, addr, slot).catch(() => false)) problem = err;
+  }
+  // The visitor may have moved on to another star in the meantime; the card is only touched if not.
+  const stillOnCard = glint && glint.id === id;
+  if (problem) {
+    if (stillOnCard) { glint = { id, net, slot, state: 'failed', note: brightenProblem(problem, net) }; showShine(); }
+    return;
+  }
+  if (stillOnCard) glint = null;
+  shineUp(net, slot, addr, count);
+}
+// A star has just been brightened by this visitor: count it, remember that through the next reads of the
+// tree (see readTreeNow), and let the star flash.
+function shineUp(net, slot, addr, count) {
+  shone.set(shoneKey(net, addr, slot), true);
+  const tree = treeFor(net), e = tree.stars.get(slot);
+  if (e) {
+    // The contract answers with the new count. Without it, one more than the page knew of.
+    e.shine = Number.isFinite(count) && count > 0 ? count : (e.shine || 0) + 1;
+    if (!tree.lifted) tree.lifted = new Map();
+    tree.lifted.set(slot, { shine: e.shine, until: Date.now() + 120000 });
+  }
+  if (net !== network) return;
+  if (e) { burst = { slot, at: performance.now() / 1000 }; player.chime(); }
+  refresh(); showShine();
+  if (document.body.classList.contains('cataloguing')) buildCat();
+}
+$('#card-shine').addEventListener('click', () => {
+  const ready = glint && glint.state === 'ready' && glint.slot === cardSlot && glint.net === network
+    && glint.addr === address && Date.now() < glint.quote.expires;
+  if (ready) signBrighten(glint); else brighten();
+});
 
 // --- About and terms ---
 const noticeEl = $('#notice');

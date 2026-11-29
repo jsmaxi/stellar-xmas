@@ -15,8 +15,10 @@
 // If the tree is ever replanted (a new contract), changing the address here is all the page needs.
 
 // testnet: planted on 29 November 2026 by the "xmas" identity (GCOV5FCZ…TMFP), open from that day until the
-// end of 6 January 2027. (An earlier testnet tree, CCFMHSUU…TWAS, opened only on 1 December; it is left behind.)
-const PLANTED = { testnet: 'CAG5MWVDOQOF7KVAEUD2ONBK2VIQY3NNKYKOBYHYAN2XZ4JJ5WVBMCYP', mainnet: '' };
+// end of 6 January 2027. This tree takes six starlights, can be brightened, and can be upgraded by its gardener.
+// (Two earlier testnet trees are left behind: CAG5MWVD…MCYP, with three starlights, no brightening and no
+// upgrades, and CCFMHSUU…TWAS, which opened only on 1 December.)
+const PLANTED = { testnet: 'CAIGLAKGLRWLA562XEMXJXN23CWEJYD4XXKTDHNEUB4H4K5U4QESBWBU', mainnet: '' };
 
 // The Soroban RPC servers the page reads from and sends through. They are tried in order: if the first
 // doesn't answer, the next one is asked. All of them are public servers that need no key.

@@ -17,6 +17,10 @@
 //! glows, and sign. The star hangs there for good, as far as this code goes: nothing in it can take a star
 //! down or tidy one up, for anybody.
 //!
+//! If somebody else's star warms your heart, you can brighten it (see `brighten`): once per wallet per star,
+//! never your own, and for good, like everything else on the tree. The stars most people brightened shine
+//! the brightest. That is all the applause this tree knows.
+//!
 //! The gardener who planted the tree gets the star at the very top, three decisions made on planting day
 //! (when the season opens, when it closes, what the top star says), and one key: the key to the potting
 //! shed. With it the gardener can replace this code with new code (see `upgrade`), to mend a fault that
@@ -108,6 +112,11 @@ pub enum Shelf {
     StarOf(Address),
     /// How many stars are up.
     HowMany,
+    /// How bright the star on a given branch has been made: how many wallets have brightened it.
+    Shine(u32),
+    /// A note that a given wallet has brightened the star on a given branch. This is what makes "once
+    /// each" stick. The note says nothing; being there is the whole message.
+    Shone(Address, u32),
     /// When the season opens and closes.
     Season,
     /// Who holds the key to the potting shed. Gone once the key has been thrown away.
@@ -145,6 +154,17 @@ pub struct Twinkle {
     pub place: u32,
     pub glow: u32,
     pub greeting: String,
+}
+
+/// Announced every time somebody brightens a star. `shine` is how bright the star is afterwards, so the
+/// latest gleam for a place always carries the current count.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Gleam {
+    #[topic]
+    pub admirer: Address,
+    pub place: u32,
+    pub shine: u32,
 }
 
 /// What you get instead of a star when something is off. Everybody knows what coal in the stocking means.
@@ -186,6 +206,12 @@ pub enum Coal {
     /// The key to the potting shed was thrown away. This code is the tree's last, and there is no gardener
     /// left to ask.
     SealedForGood = 15,
+    /// Nothing hangs on that branch. There is no brightening thin air.
+    BareBranch = 16,
+    /// That is your own star. Brightening it yourself is laughing at your own joke.
+    NotYourOwn = 17,
+    /// This wallet has brightened that star already. Once is plenty; the star heard you the first time.
+    OnceIsPlenty = 18,
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -296,14 +322,7 @@ impl ArborStellaris {
         // No hanging stars in somebody else's name.
         author.require_auth();
 
-        let now = env.ledger().timestamp();
-        let season = the_season(&env);
-        if now < season.first_call {
-            return Err(Coal::TooEarly);
-        }
-        if now >= season.last_call {
-            return Err(Coal::SeasonIsOver);
-        }
+        check_the_calendar(&env)?;
         if place >= BRANCHES {
             return Err(Coal::NoSuchBranch);
         }
@@ -339,6 +358,70 @@ impl ArborStellaris {
         env.storage().persistent().get(&Shelf::StarOf(author))
     }
 
+    /// Brighten somebody's star: the tree's way of saying "that one warmed my heart".
+    ///
+    /// `admirer` signs for it, and `place` is the branch the star hangs on. Each wallet may brighten each
+    /// star once, and never its own. Like a star, it is for good: there is no dimming one again. It works
+    /// while the season is open, the same as hanging stars, and you need no star of your own to do it.
+    ///
+    /// Returns how bright the star is now: how many wallets have brightened it, yours included.
+    pub fn brighten(env: Env, admirer: Address, place: u32) -> Result<u32, Coal> {
+        // No applauding in somebody else's name.
+        admirer.require_auth();
+
+        check_the_calendar(&env)?;
+        if place >= BRANCHES {
+            return Err(Coal::NoSuchBranch);
+        }
+        let shelf = env.storage().persistent();
+        let star: Star = shelf.get(&Shelf::Star(place)).ok_or(Coal::BareBranch)?;
+        if star.author == admirer {
+            return Err(Coal::NotYourOwn);
+        }
+        let note = Shelf::Shone(admirer.clone(), place);
+        if shelf.has(&note) {
+            return Err(Coal::OnceIsPlenty);
+        }
+
+        // A little brighter it goes.
+        let shine = shelf
+            .get::<_, u32>(&Shelf::Shine(place))
+            .unwrap_or(0)
+            .saturating_add(1);
+        shelf.set(&Shelf::Shine(place), &shine);
+        shelf.set(&note, &());
+
+        // Paid up for a season, like a new star (see `hang`). The star itself is left as it is.
+        let a_season = A_SEASON_OF_LEDGERS.min(env.storage().max_ttl());
+        shelf.extend_ttl(&Shelf::Shine(place), a_season, a_season);
+        shelf.extend_ttl(&note, a_season, a_season);
+
+        Gleam {
+            admirer,
+            place,
+            shine,
+        }
+        .publish(&env);
+
+        Ok(shine)
+    }
+
+    /// How bright the star on a branch is: how many wallets have brightened it. Nobody yet, or no star
+    /// there at all, is 0.
+    pub fn shine(env: Env, place: u32) -> u32 {
+        env.storage()
+            .persistent()
+            .get(&Shelf::Shine(place))
+            .unwrap_or(0)
+    }
+
+    /// Whether this wallet has brightened the star on this branch.
+    pub fn has_brightened(env: Env, admirer: Address, place: u32) -> bool {
+        env.storage()
+            .persistent()
+            .has(&Shelf::Shone(admirer, place))
+    }
+
     /// How many stars are on the tree.
     pub fn count(env: Env) -> u32 {
         env.storage().instance().get(&Shelf::HowMany).unwrap_or(0)
@@ -368,7 +451,8 @@ impl ArborStellaris {
     ///
     /// Anything stored on Stellar dries out after a while unless its rent is topped up. Anyone may water,
     /// as often as they like, no signature needed: it tops up the tree itself and the stars on a run of
-    /// branches (up to 25 at a time, like `stars`), each for as long as the network allows. Whoever calls
+    /// branches (up to 25 at a time, like `stars`), with how bright each has been made, each for as long as
+    /// the network allows. Whoever calls
     /// it pays, which is very much in the spirit of the season. The tree's own share is the big one, and it
     /// is due about once a day, so the first to water on any day is the most generous.
     ///
@@ -387,6 +471,9 @@ impl ArborStellaris {
                     as_long_as_allowed,
                     as_long_as_allowed,
                 );
+                if shelf.has(&Shelf::Shine(place)) {
+                    shelf.extend_ttl(&Shelf::Shine(place), as_long_as_allowed, as_long_as_allowed);
+                }
                 watered += 1;
             }
         }
@@ -403,6 +490,19 @@ fn the_season(env: &Env) -> Season {
             first_call: u64::MAX,
             last_call: 0,
         })
+}
+
+/// Stars go up, and get brightened, only in season. Otherwise it is coal, and which lump says why.
+fn check_the_calendar(env: &Env) -> Result<(), Coal> {
+    let now = env.ledger().timestamp();
+    let season = the_season(env);
+    if now < season.first_call {
+        return Err(Coal::TooEarly);
+    }
+    if now >= season.last_call {
+        return Err(Coal::SeasonIsOver);
+    }
+    Ok(())
 }
 
 /// Puts a star on the tree, once it is settled that it may go up. `chart` and the planting both end here.

@@ -14,7 +14,8 @@
 ```
 
 A community Christmas tree on the Stellar network, drawn from greetings. Every star is one greeting, and
-together they draw the tree.
+together they draw the tree. Visitors can brighten the greetings they like, and the most brightened stars
+shine the brightest.
 
 The web app lives in `prototype/` and is built with Vite. Wallets connect through
 [Stellar Wallets Kit](https://stellarwalletskit.dev/): the browser-extension wallets (Freighter, xBull, LOBSTR,
@@ -82,8 +83,12 @@ Build with `stellar contract build`, not `cargo build`. The compiled contract la
 of 3 to 140 bytes on one line, during a season chosen when the contract is deployed. What you sign is what
 hangs. The star at the very top goes up when the contract is deployed, in the deployer's name.
 
-`star`, `stars`, `star_of`, `count`, `is_open` and `rules` read the tree. `water` tops up the storage rent so the
-stars don't expire, and anyone may call it.
+`brighten` is the tree's "like": any wallet may brighten any star but its own, once per star, during the
+same season. It can't be undone. The count is kept beside the star, so the greeting itself is never rewritten.
+One wallet is one brightening and wallets are cheap to make, so the count is for fun, not a fair vote.
+
+`star`, `stars`, `star_of`, `count`, `is_open` and `rules` read the tree, and `shine` and `has_brightened`
+read the brightening. `water` tops up the storage rent so the stars don't expire, and anyone may call it.
 
 No function in the contract removes or edits a greeting, for anyone. The deployer (the "gardener") keeps one
 power: `upgrade` replaces the contract's code, to fix a fault found after deploying. That is a real power,

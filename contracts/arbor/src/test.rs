@@ -579,6 +579,157 @@ fn watering_keeps_the_tree_green() {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+//  Brightening
+// ---------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_star_can_be_brightened() {
+    let (env, tree) = plant();
+    let author = Address::generate(&env);
+    tree.chart(&author, &7, &1, &say(&env, "Warm wishes"));
+    let (ada, bo) = (Address::generate(&env), Address::generate(&env));
+
+    assert_eq!(tree.shine(&7), 0);
+    assert!(!tree.has_brightened(&ada, &7));
+
+    // No star of your own is needed, and each admirer counts once.
+    assert_eq!(tree.brighten(&ada, &7), 1);
+    assert_eq!(tree.brighten(&bo, &7), 2);
+    assert_eq!(tree.shine(&7), 2);
+    assert!(tree.has_brightened(&ada, &7));
+    assert!(tree.has_brightened(&bo, &7));
+    assert!(!tree.has_brightened(&author, &7));
+
+    // The star itself is exactly as it was hung, and the neighbours are none the brighter.
+    assert_eq!(tree.star(&7).unwrap().greeting, say(&env, "Warm wishes"));
+    assert_eq!(tree.count(), 2);
+    assert_eq!(tree.shine(&0), 0);
+    assert_eq!(tree.shine(&8), 0);
+
+    // One wallet may brighten as many stars as it likes: the one at the top, too.
+    assert_eq!(tree.brighten(&ada, &0), 1);
+    assert_eq!(tree.shine(&7), 2);
+}
+
+#[test]
+fn every_brightening_gleams() {
+    let (env, tree) = plant();
+    let admirer = Address::generate(&env);
+
+    tree.brighten(&admirer, &0);
+
+    let gleam = Gleam {
+        admirer,
+        place: 0,
+        shine: 1,
+    };
+    assert_eq!(env.events().all(), [gleam.to_xdr(&env, &tree.address)]);
+}
+
+#[test]
+fn once_is_plenty_and_never_your_own() {
+    let (env, tree) = plant();
+    let author = Address::generate(&env);
+    tree.chart(&author, &7, &0, &say(&env, "Warm wishes"));
+    let admirer = Address::generate(&env);
+
+    assert_eq!(tree.brighten(&admirer, &7), 1);
+    assert_eq!(tree.try_brighten(&admirer, &7), Err(Ok(Coal::OnceIsPlenty)));
+    assert_eq!(tree.try_brighten(&author, &7), Err(Ok(Coal::NotYourOwn)));
+    assert_eq!(tree.shine(&7), 1);
+
+    // The author is welcome to brighten somebody else's, though.
+    assert_eq!(tree.brighten(&author, &0), 1);
+}
+
+#[test]
+fn there_is_no_brightening_thin_air() {
+    let (env, tree) = plant();
+    let admirer = Address::generate(&env);
+
+    assert_eq!(tree.try_brighten(&admirer, &8), Err(Ok(Coal::BareBranch)));
+    assert_eq!(
+        tree.try_brighten(&admirer, &1_000),
+        Err(Ok(Coal::NoSuchBranch))
+    );
+    assert_eq!(
+        tree.try_brighten(&admirer, &u32::MAX),
+        Err(Ok(Coal::NoSuchBranch))
+    );
+    assert_eq!(tree.shine(&8), 0);
+    assert_eq!(tree.shine(&u32::MAX), 0);
+    assert!(!tree.has_brightened(&admirer, &8));
+
+    // A refusal leaves no note behind: once a star does hang there, the same wallet may brighten it.
+    hang_on(&env, &tree, 8, "Here now").unwrap();
+    assert_eq!(tree.brighten(&admirer, &8), 1);
+}
+
+#[test]
+fn nobody_brightens_in_your_name() {
+    let (env, tree) = plant();
+    // From here on signatures have to be real, and nobody gives one.
+    env.set_auths(&[]);
+    let admirer = Address::generate(&env);
+
+    assert!(tree.try_brighten(&admirer, &0).is_err());
+    assert_eq!(tree.shine(&0), 0);
+    assert!(!tree.has_brightened(&admirer, &0));
+}
+
+#[test]
+fn brightening_keeps_to_the_season() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(PLANTING_DAY);
+    let gardener = Address::generate(&env);
+    let id = sow(&env, &gardener, FIRST_CALL, LAST_CALL, FROM_THE_TOP);
+    let tree = ArborStellarisClient::new(&env, &id);
+    let admirer = Address::generate(&env);
+
+    // The top star is up already, but the elves are not taking applause yet.
+    env.ledger().set_timestamp(FIRST_CALL - 1);
+    assert_eq!(tree.try_brighten(&admirer, &0), Err(Ok(Coal::TooEarly)));
+
+    env.ledger().set_timestamp(LAST_CALL - 1);
+    assert_eq!(tree.brighten(&admirer, &0), 1);
+
+    // After the last call the tree is a keepsake, and its stars are as bright as they will ever be.
+    env.ledger().set_timestamp(LAST_CALL);
+    assert_eq!(
+        tree.try_brighten(&Address::generate(&env), &0),
+        Err(Ok(Coal::SeasonIsOver))
+    );
+    assert_eq!(tree.shine(&0), 1);
+}
+
+#[test]
+fn brightness_is_watered_with_the_star() {
+    let (env, tree) = plant();
+    let days_left =
+        |key: Shelf| env.as_contract(&tree.address, || env.storage().persistent().get_ttl(&key));
+    let tree_days_left = || env.as_contract(&tree.address, || env.storage().instance().get_ttl());
+    let the_most = env.as_contract(&tree.address, || env.storage().max_ttl());
+    let freshly_planted = tree_days_left();
+    let admirer = Address::generate(&env);
+
+    tree.brighten(&admirer, &0);
+
+    // The count and the note are paid up for a season, and the admirer is not handed the tree's bill.
+    assert_eq!(days_left(Shelf::Shine(0)), A_SEASON_OF_LEDGERS);
+    assert_eq!(
+        days_left(Shelf::Shone(admirer.clone(), 0)),
+        A_SEASON_OF_LEDGERS
+    );
+    assert_eq!(tree_days_left(), freshly_planted);
+
+    // The watering can reaches the count as well as the star.
+    assert_eq!(tree.water(&0, &25), 1);
+    assert_eq!(days_left(Shelf::Shine(0)), the_most);
+    assert_eq!(days_left(Shelf::Star(0)), the_most);
+}
+
+// ---------------------------------------------------------------------------------------------------------
 //  The proofreading elf
 //
 //  Most of what the elf is tested on lives in greetings.txt, next to this file. The web page's filter is

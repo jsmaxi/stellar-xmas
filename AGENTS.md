@@ -67,8 +67,11 @@ The greeting tree. One star per wallet, one star per branch, 1,000 branches.
   It grants no powers.
 - `chart(author, place, glow, greeting)` hangs a star and returns the new count. It refuses with a `Coal` error.
   It works only during the season. The page reads the season from `rules()`; it does not hard-code it.
+- `brighten(admirer, place)` is the tree's "like". Any wallet may brighten any star except its own, once per
+  star, only during the season, and it can't be undone. It returns the star's new count. `shine(place)` reads
+  the count and `has_brightened(admirer, place)` says whether a wallet has done so.
 - `star(place)`, `stars(from, how_many)`, `star_of(author)`, `count()`, `is_open()` and `rules()` read the tree.
-- `water(from, how_many)` extends the storage lifetime of the tree and its stars. Anyone may call it.
+- `water(from, how_many)` extends the storage lifetime of the tree, its stars and their counts. Anyone may call it.
 - `gardener()`, `upgrade(new_wasm_hash)` and `seal()`: see the first point below.
 
 Things to keep as they are unless the user asks otherwise:
@@ -76,6 +79,9 @@ Things to keep as they are unless the user asks otherwise:
 - The gardener (the deployer) has exactly one power: `upgrade(new_wasm_hash)` replaces the contract's code,
   and `seal()` gives that power up for good. `gardener()` says who holds it. Do not add any other power:
   no function removes or edits a greeting, changes the season, or acts for somebody else. This is deliberate.
+- Brightening never touches a greeting: the count lives in its own entry (`Shelf::Shine`), with one small
+  entry per wallet and star (`Shelf::Shone`) so nobody counts twice. Keep it that way, and keep it permanent
+  and once-only. Like `chart`, `brighten` tops up only the entries it writes, never the contract itself.
 - Because an upgrade can change anything, the page's notice (`prototype/index.html`) and the README say
   plainly that the contract can be upgraded. Keep those statements true if this ever changes.
 - The limits (3 to 140 bytes, 1,000 places, six starlights in the order of `TINTS`) match `prototype/src/main.js`, and the
@@ -111,6 +117,11 @@ Things to keep as they are unless the user asks otherwise:
   in Chromium browsers on a computer; it reads ten accounts for the visitor to pick from, and signs by hash).
   Trezor is deliberately left out: the kit's Trezor module cannot sign contract calls. Read the comment in
   `wallet.js` before adding it. Enabling any wallet module means running `node tools/audit-shipped.mjs`.
+- The page asks each tree what it can do (`readSeason` in `chain.js`): how many starlights it takes and
+  whether it knows `brighten`. A tree deployed before either existed is offered three colours and no
+  brightening. Keep new contract features behind a check like that, so the page works with an older tree.
+- On the page a brightened star shows its count on its card and in the lists, and grows rays on the tree
+  (`draw` in `main.js`). A veiled star shows no count and can't be brightened from the page.
 - `prototype/src/chain.js` is the only file that talks to the contract. It is written for
   `@stellar/stellar-sdk` 17, whose low-level `xdr` values differ from older versions.
 - A greeting passes `normalize()` and then `check()` (moderation.js) before it is sent, and `clean()` before

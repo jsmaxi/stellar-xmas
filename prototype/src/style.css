@@ -1542,10 +1542,87 @@ body.resizing .cat {
 
 .card-actions {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 10px 18px;
   margin-top: 12px;
   padding-top: 11px;
   border-top: 1px solid var(--hair);
+}
+
+/* The four-pointed spark that stands for brightening. Drawn here, not typed as a character, so that it looks
+   the same on every device. */
+.spark {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  background: currentColor;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+/* How bright a star is: the spark and a number, on the card and in the lists. */
+.shine {
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.rows .shine {
+  margin-left: 12px;
+  font: 400 11px/1 var(--mono);
+  letter-spacing: .08em;
+}
+
+.link.glint {
+  color: var(--gold);
+  border-bottom-color: rgba(227, 184, 102, .45);
+}
+
+.link.glint:hover {
+  color: var(--cream);
+}
+
+.link.glint:disabled {
+  color: var(--dim);
+  border-bottom-color: transparent;
+  cursor: default;
+}
+
+.link.glint.done {
+  color: var(--gold);
+}
+
+.card-note {
+  margin: 10px 0 0;
+  font: 400 11px/1.5 var(--mono);
+  letter-spacing: .04em;
+  color: var(--dim);
+}
+
+.card-note:empty {
+  display: none;
+}
+
+.card-note.bad {
+  color: var(--err);
+}
+
+/* The catalogue's count and, beside it, the choice of order. */
+.cat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.seg.sort {
+  margin: 0 0 10px;
+}
+
+.seg.sort button {
+  font-size: 10px;
+  letter-spacing: .14em;
+  padding: 8px 10px;
 }
 
 /* Shown over the tree while it has no stars. */
