@@ -206,5 +206,8 @@ export async function submit(network, signedXdr) {
     }
     if (result.status === 'FAILED') throw new ChainProblem('failed', 'The network ran the transaction and turned it down. Nothing was charted.');
   }
-  throw new ChainProblem('network', 'The network hasn’t confirmed it yet. Look for your star in a minute before trying again.');
+  // It may still go through. The caller gets the transaction's hash, so that it can be looked up.
+  const unsettled = new ChainProblem('network', 'The network hasn’t confirmed it yet. Look for your star in a minute before trying again.');
+  unsettled.hash = sent.hash;
+  throw unsettled;
 }

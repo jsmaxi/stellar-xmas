@@ -17,7 +17,10 @@ A community Christmas tree on the Stellar network, drawn from greetings. Every s
 together they draw the tree.
 
 The web app lives in `prototype/` and is built with Vite. Wallets connect through
-[Stellar Wallets Kit](https://stellarwalletskit.dev/).
+[Stellar Wallets Kit](https://stellarwalletskit.dev/): the browser-extension wallets (Freighter, xBull, LOBSTR,
+Albedo, Rabet, Hana), a Ledger plugged in by USB (Chrome, Edge, Brave or Opera on a computer; "Hash signing"
+must be switched on in the Ledger's Stellar app), and wallet apps on a phone through WalletConnect once a
+project ID is set.
 
 <p align="center">. * . + . * . + . * . + . * .</p>
 

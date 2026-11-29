@@ -2,7 +2,7 @@ import { check, clean, normalize } from './moderation.js';
 import { CHAIN, planted } from './config.js';
 import { veilOf } from './veil.js';
 import { createPlayer } from './music.js';
-import { pickWallet } from './picker.js';
+import { pickAccount, pickWallet } from './picker.js';
 
 const N = 1000, MIN = 3, LIMIT = 140, GA = Math.PI * (3 - Math.sqrt(5)), PHI = 0.24, TAU = Math.PI * 2;
 const TINTS = [{ name: 'Amber', rgb: '227,184,102' }, { name: 'Ivory', rgb: '241,232,212' }, { name: 'Frost', rgb: '169,196,232' }];
@@ -48,6 +48,8 @@ const short = a => a.slice(0, 4) + '…' + a.slice(-4);
 const tidy = clean;
 // Account page on the Stellar Expert explorer, for the network being viewed.
 const explorer = addr => 'https://stellar.expert/explorer/' + NETWORKS[network].explorer + '/account/' + encodeURIComponent(addr);
+// The same explorer's page for one transaction, or '' for anything that is not a transaction's hash.
+const explorerTx = hash => /^[0-9a-f]{64}$/.test(hash || '') ? 'https://stellar.expert/explorer/' + NETWORKS[network].explorer + '/tx/' + hash : '';
 // This page's address for the network being viewed and, optionally, one star. The star is in the address
 // proper, not after a "#", so that a server can see it and build a preview for shared links later.
 const pageUrl = (slot = null) => location.pathname + '?network=' + network + (slot === null ? '' : '&star=' + (slot + 1));
@@ -837,7 +839,9 @@ async function connectWallet(onPick) {
     const choice = await pickWallet(w.listWallets());
     if (!choice) return null;
     if (onPick) onPick(choice);
-    addr = await w.connectWith(choice.id);
+    addr = await w.connectWith(choice.id, pickAccount);
+    // null: a wallet with several accounts (a Ledger) was chosen, and then no account was.
+    if (addr === null) return null;
     if (!addr) throw new Error('No address came back from the wallet.');
   }
   setAddress(addr);
@@ -847,7 +851,11 @@ async function disconnectWallet() {
   try { const w = await loadWallet(); await w.disconnect(); } catch (err) { }
   setAddress(null);
 }
-const walletError = err => (err && typeof err.message === 'string' && err.message) || 'The wallet didn’t connect. Try again.';
+// A wallet's own words for what went wrong, finished off with a full stop if it left one out.
+const walletError = err => {
+  const said = err && typeof err.message === 'string' ? err.message.trim() : '';
+  return said ? said + (/[.!?]$/.test(said) ? '' : '.') : 'The wallet didn’t connect. Try again.';
+};
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 // --- The on-screen keyboard ---
 // On a phone the keyboard slides up over the bottom of the page, exactly where the sheet with the text box
@@ -1013,6 +1021,7 @@ $('#sign').addEventListener('click', async () => {
   $('#done-text').textContent = no(mine) + ', in ' + where(mine) + ', now carries your greeting.';
   showWallet();
   forgetDraft();
+  showReceipt(null);
   setStep('done');
 });
 // Charting on a planted tree. Reached from the sign button with a connected wallet on the right network.
@@ -1029,9 +1038,10 @@ async function chartForReal(addr, thisAttempt) {
   const slot = chosen, sending = { msg: greeting(), tint: tint() };
   let chain, signed;
   try {
-    $('#status').textContent = 'Waiting for your wallet to approve';
+    const w = await loadWallet();
+    $('#status').textContent = w.approvalHint() || 'Waiting for your wallet to approve';
     $('#cancel-connect').hidden = false;
-    signed = await (await loadWallet()).sign(quote.xdr, CHAIN[network].passphrase, addr);
+    signed = await w.sign(quote.xdr, CHAIN[network].passphrase, addr);
     chain = await loadChain();
   } catch (err) {
     if (thisAttempt !== attempt) return;
@@ -1046,13 +1056,15 @@ async function chartForReal(addr, thisAttempt) {
   $('#cancel-connect').hidden = true;
   $('#status').textContent = 'Charting your star';
   quote = null;
+  let settled;
   try {
-    await chain.submit(network, signed);
+    settled = await chain.submit(network, signed);
   } catch (err) {
     // Most often: somebody took the place in the seconds between the quote and the signature.
     await loadTree();
     if (step !== 'sending') return;
-    if (mine !== null) { celebrate(mine); return; }
+    // The star is there after all: the confirmation was just slow in coming.
+    if (mine !== null) { celebrate(mine, err && err.hash); return; }
     if (stars.has(slot)) { chosen = slot; step = 'sign'; placeTaken(); return; }
     setStep('sign'); $('#sign-err').textContent = (err && typeof err.message === 'string' && err.message) || 'Something went wrong. Nothing was charted.';
     return;
@@ -1061,11 +1073,19 @@ async function chartForReal(addr, thisAttempt) {
   const e = { slot, msg: sending.msg, addr, tint: sending.tint, mag: magnitude(slot), at: Date.now(), veil: '' };
   stars.set(slot, e); arrivals.push(e); mine = slot;
   treeFor(network).justCharted = { star: e, until: Date.now() + 120000 };
-  celebrate(slot);
+  celebrate(slot, settled && settled.hash);
   loadTree();
 }
-// The moment a star goes up: a flash on the tree, a chime, and the last pane of the sheet.
-function celebrate(slot) {
+// The link to the transaction on the explorer. A rehearsal has no transaction, so no link.
+function showReceipt(hash) {
+  const link = $('#done-tx'), url = explorerTx(hash);
+  link.hidden = !url;
+  if (url) link.href = url; else link.removeAttribute('href');
+}
+// The moment a star goes up: a flash on the tree, a chime, and the last pane of the sheet, with a link to
+// the transaction that put it there when its hash is known.
+function celebrate(slot, hash) {
+  showReceipt(hash);
   refresh(); select(slot, false);
   burst = { slot, at: performance.now() / 1000 };
   player.chime();

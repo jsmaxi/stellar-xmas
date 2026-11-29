@@ -255,6 +255,20 @@ h1 {
   color: var(--ink);
 }
 
+/* The quiet text link, when it leads to another site: no second underline, and an arrow to say so. */
+a.link {
+  text-decoration: none;
+}
+
+a.link::after {
+  content: ' ↗';
+}
+
+/* Two of them one above the other need air between them. */
+.pane .link+.link {
+  margin-top: 16px;
+}
+
 .link {
   font: 500 11px/1 var(--mono);
   letter-spacing: .16em;

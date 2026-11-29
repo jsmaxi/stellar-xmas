@@ -1,12 +1,25 @@
 // The wallet picker: our own dialog in the star atlas style, shown instead of the kit's built-in popup.
 // Pure UI with no wallet code. It is handed a list of wallets and resolves with the one the visitor picks.
+// The same dialog then asks which account to use, for a wallet that holds several (a Ledger).
 
 const SVG = 'http://www.w3.org/2000/svg';
 const TINTS = ['#E3B866', '#F1E8D4', '#A9C4E8'];
 // Extra line under a wallet's name, keyed by the kit's wallet id.
-const NOTES = { varial: 'Formerly Freighter' };
+const NOTES = { varial: 'Formerly Freighter', LEDGER: 'Hardware wallet, plugged in by USB' };
+// Wallets that are a device and not something installed in the browser.
+const DEVICES = ['LEDGER'];
 
 let dialog = null, listEl = null, statusEl = null, settle = null, openId = 0;
+let eyebrowEl = null, titleEl = null, hintEl = null, fineEl = null;
+// What the dialog says in each of its two uses.
+const WORDS = {
+  wallet: { eyebrow: 'Sign your greeting', title: 'Choose a wallet', hint: 'Your keys never leave your wallet.', fine: 'Connecting shares only your public address.' },
+  account: { eyebrow: 'Your Ledger', title: 'Choose an account', hint: 'These are the first ten accounts on the device.', fine: 'One star per account. Pick the one your star should belong to.' },
+};
+function say(use) {
+  eyebrowEl.textContent = WORDS[use].eyebrow; titleEl.textContent = WORDS[use].title;
+  hintEl.textContent = WORDS[use].hint; fineEl.textContent = WORDS[use].fine;
+}
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -67,15 +80,15 @@ function build() {
   close.addEventListener('click', dismiss);
 
   const head = el('div', 'picker-head');
-  const title = el('h2', '', 'Choose a wallet');
-  title.id = 'picker-h';
-  head.append(tree(), el('span', 'eyebrow', 'Sign your greeting'), title, el('p', 'hint-text', 'Your keys never leave your wallet.'));
+  eyebrowEl = el('span', 'eyebrow'); titleEl = el('h2'); hintEl = el('p', 'hint-text'); fineEl = el('p', 'fine');
+  titleEl.id = 'picker-h';
+  head.append(tree(), eyebrowEl, titleEl, hintEl);
 
   statusEl = el('p', 'picker-status');
   statusEl.setAttribute('role', 'status');
   listEl = el('ol', 'wallets');
 
-  inner.append(close, head, statusEl, listEl, el('p', 'fine', 'Connecting shares only your public address.'));
+  inner.append(close, head, statusEl, listEl, fineEl);
   dialog.append(inner);
   // A click on the dimmed area outside the frame lands on the dialog element itself.
   dialog.addEventListener('click', event => { if (event.target === dialog) dismiss(); });
@@ -112,13 +125,20 @@ function row(wallet) {
   body.append(el('span', 'w-name', wallet.name));
   if (Object.hasOwn(NOTES, wallet.id)) body.append(el('span', 'w-sub', NOTES[wallet.id]));
 
-  // WalletConnect is not something installed in this browser: it reaches wallet apps on a phone.
-  const phone = wallet.id === 'wallet_connect';
-  button.append(bauble, body, el('span', 'w-state', phone ? (wallet.isAvailable ? 'Phone wallets' : 'Unavailable') : wallet.isAvailable ? 'Detected' : 'Install'));
-  if (!wallet.isAvailable) button.setAttribute('aria-label', wallet.name + ', not installed. Opens its website in a new tab.');
+  // WalletConnect is not something installed in this browser: it reaches wallet apps on a phone. A hardware
+  // wallet is not installed either: it is plugged in, and only some browsers can talk to it.
+  const phone = wallet.id === 'wallet_connect', device = DEVICES.includes(wallet.id);
+  const state = phone ? (wallet.isAvailable ? 'Phone wallets' : 'Unavailable')
+    : device ? (wallet.isAvailable ? 'By USB' : 'Not in this browser')
+      : wallet.isAvailable ? 'Detected' : 'Install';
+  button.append(bauble, body, el('span', 'w-state', state));
+  if (!wallet.isAvailable) button.setAttribute('aria-label', device
+    ? wallet.name + ' can’t be used in this browser. It needs Chrome, Edge, Brave or Opera on a computer.'
+    : wallet.name + ', not installed. Opens its website in a new tab.');
   button.addEventListener('click', () => {
     if (wallet.isAvailable) { if (settle) settle(wallet); return; }
-    if (/^https:\/\//.test(wallet.url)) window.open(wallet.url, '_blank', 'noopener');
+    // There is nothing to install for a device, so there is nowhere useful to send the visitor.
+    if (!device && /^https:\/\//.test(wallet.url)) window.open(wallet.url, '_blank', 'noopener');
   });
   li.append(button);
   return li;
@@ -140,6 +160,7 @@ function show(wallets) {
  */
 export function pickWallet(source) {
   build();
+  say('wallet');
   const id = ++openId;
   listEl.replaceChildren();
   statusEl.textContent = 'Looking for wallets';
@@ -154,6 +175,58 @@ export function pickWallet(source) {
     Promise.resolve(source).then(
       wallets => { if (id === openId && settle) show(wallets); },
       () => { if (id === openId && settle) { statusEl.hidden = false; statusEl.textContent = 'Couldn’t look for wallets. Close this and try again.'; } },
+    );
+  });
+}
+
+const brief = address => address.slice(0, 6) + '…' + address.slice(-6);
+
+function accountRow(account) {
+  const li = el('li');
+  const button = el('button', 'wallet');
+  button.type = 'button';
+  const body = el('span', 'w-body');
+  body.append(el('span', 'w-name', brief(account.address)));
+  button.append(el('span', 'bauble', String(account.index + 1)), body, el('span', 'w-state', 'Account ' + (account.index + 1)));
+  button.setAttribute('aria-label', 'Account ' + (account.index + 1) + ', ' + account.address);
+  button.title = account.address;
+  button.addEventListener('click', () => { if (settle) settle(account.address); });
+  li.append(button);
+  return li;
+}
+
+/**
+ * Asks which account to use. `source` is a promise of the accounts, [{ address, index }]: reading them off a
+ * device takes a few seconds, and the dialog says so meanwhile.
+ * Resolves with the chosen address, or null if the visitor closes the dialog. Rejects if the accounts
+ * couldn't be read.
+ */
+export function pickAccount(source) {
+  build();
+  say('account');
+  const id = ++openId;
+  listEl.replaceChildren();
+  statusEl.textContent = 'Reading the accounts. Unlock your Ledger and open the Stellar app on it.';
+  statusEl.hidden = false;
+  if (!dialog.open) dialog.showModal();
+  return new Promise((resolve, reject) => {
+    settle = value => {
+      settle = null;
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+    Promise.resolve(source).then(
+      accounts => {
+        if (id !== openId || !settle) return;
+        statusEl.hidden = true;
+        listEl.replaceChildren(...accounts.map(accountRow));
+      },
+      problem => {
+        if (id !== openId || !settle) return;
+        settle = null;
+        if (dialog.open) dialog.close();
+        reject(problem);
+      },
     );
   });
 }

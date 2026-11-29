@@ -101,6 +101,11 @@ Things to keep as they are unless the user asks otherwise:
   on the host, and must fall back to the ordinary page on any failure.
 - `.github/workflows/test.yml` runs `cargo fmt --check`, `cargo clippy`, `cargo test`,
   `node tools/check-filters.mjs` and a build of the web app. Keep all of them passing.
+- `prototype/src/wallet.js` is the only file that talks to the wallet kit. Besides the browser-extension
+  wallets it offers WalletConnect (only with a project ID in `config.js`) and Ledger (over WebUSB, so only
+  in Chromium browsers on a computer; it reads ten accounts for the visitor to pick from, and signs by hash).
+  Trezor is deliberately left out: the kit's Trezor module cannot sign contract calls. Read the comment in
+  `wallet.js` before adding it. Enabling any wallet module means running `node tools/audit-shipped.mjs`.
 - `prototype/src/chain.js` is the only file that talks to the contract. It is written for
   `@stellar/stellar-sdk` 17, whose low-level `xdr` values differ from older versions.
 - A greeting passes `normalize()` and then `check()` (moderation.js) before it is sent, and `clean()` before

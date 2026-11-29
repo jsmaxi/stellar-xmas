@@ -3,6 +3,7 @@
 // Only the kit's connection logic is used here. The picker people see is ours (picker.js), not the kit's popup.
 import { StellarWalletsKit } from '@creit-tech/stellar-wallets-kit/sdk';
 import { KitEventType, Networks } from '@creit-tech/stellar-wallets-kit/types';
+import { activeAddress } from '@creit-tech/stellar-wallets-kit/state';
 import { AlbedoModule } from '@creit-tech/stellar-wallets-kit/modules/albedo';
 import { VarialModule } from '@creit-tech/stellar-wallets-kit/modules/freighter';
 import { HanaModule } from '@creit-tech/stellar-wallets-kit/modules/hana';
@@ -61,12 +62,58 @@ async function walletConnect() {
   }
 }
 
+// --- Trezor: not here, on purpose ---
+// The kit has a Trezor module too, but it can't sign what this site sends. Charting a star is a smart
+// contract call, and the kit's Trezor code (version 2.8.0) leaves the contract part of the transaction out
+// when it hands it to the device. A visitor could connect a Trezor and would then fail at the last step,
+// every time. It also opens a connection to a local program as soon as it is created. Until the kit handles
+// contract calls for Trezor, offering it would only waste people's time. (Trezor owners can still take part
+// through a browser wallet that supports their device.)
+
+// --- Ledger ---
+// A Ledger is a hardware wallet: the keys stay on the device, which is plugged in by USB. A web page can
+// only reach it through WebUSB, which Chrome, Edge, Brave and Opera have on a computer and no other browser
+// has; elsewhere the picker shows it as "Not in this browser". Its code needs "Buffer", a piece of Node that
+// browsers lack, so that is supplied first. Both are fetched only when the wallet code starts.
+//
+// Two things about a Ledger differ from the other wallets, and the code below deals with both:
+//   - It holds many accounts. The first ten are read off the device and the visitor picks one.
+//   - It signs a contract call "blind": the device shows a hash, not the details, and only if "Hash
+//     signing" has been switched on in the Stellar app's settings on the device.
+const LEDGER = 'LEDGER';
+async function ledger() {
+  try {
+    if (typeof globalThis.Buffer === 'undefined') globalThis.Buffer = (await import('buffer/')).Buffer;
+    const { LedgerModule } = await import('@creit-tech/stellar-wallets-kit/modules/ledger');
+    return new LedgerModule();
+  } catch (err) {
+    // Without it the other wallets still work.
+    console.warn('Arbor Stellaris: Ledger support could not start, so it is not offered.', err);
+    return null;
+  }
+}
+const usingLedger = () => { try { return StellarWalletsKit.selectedModule.productId === LEDGER; } catch { return false; } };
+// What a Ledger's terse errors mean, in words somebody can act on.
+function ledgerProblem(err) {
+  const said = String((err && err.message) || err || '');
+  const meaning =
+    /hash signing/i.test(said) ? 'Your Ledger will only sign this with “Hash signing” switched on. Open the Stellar app on the device, go to its settings, switch hash signing on, and try again'
+      : /no device selected|user gesture|NotFoundError/i.test(said) ? 'No Ledger was chosen. Plug it in, unlock it, open the Stellar app on it, and try again'
+        : /0x6985|rejected|denied by the user/i.test(said) ? 'The request was declined on the Ledger'
+          : /unable to claim interface|already open|access denied/i.test(said) ? 'Another program is using the Ledger, perhaps Ledger Live or another browser tab. Close it and try again'
+            : /0x6511|0x6e0[01]|0x6d0[02]|0x5515|locked|not_supported|unknown_apdu/i.test(said) ? 'Unlock your Ledger and open the Stellar app on it, then try again'
+              : /can not be used with this device/i.test(said) ? 'This browser can’t reach a Ledger. Use Chrome, Edge, Brave or Opera on a computer'
+                : '';
+  return new Error(meaning || 'The Ledger said: ' + (said.replace(/[.\s]+$/, '') || 'nothing useful'));
+}
+
 // The kit is started once, the first time anything here is used.
 let starting = null, started = false;
 function start() {
   if (!starting) {
     starting = (async () => {
-      const modules = wallets(), phone = await walletConnect();
+      const modules = wallets(), [device, phone] = await Promise.all([ledger(), walletConnect()]);
+      if (device) modules.push(device);
       if (phone) modules.push(phone);
       StellarWalletsKit.init({ modules, network });
       started = true;
@@ -112,12 +159,31 @@ export async function listWallets() {
   return list;
 }
 
-/** Asks the chosen wallet for its address (this is what makes the wallet's own approval window appear). */
-export async function connectWith(walletId) {
+/**
+ * Asks the chosen wallet for its address (this is what makes the wallet's own approval window appear).
+ *
+ * A Ledger holds many accounts, so for it `chooseAccount` is called with a promise of the first ten,
+ * [{ address, index }], and must resolve with the address the visitor picks, or null. Resolves with the
+ * address in use, or null if no account was picked.
+ */
+export async function connectWith(walletId, chooseAccount) {
   await start();
   StellarWalletsKit.setWallet(walletId);
-  const { address } = await StellarWalletsKit.fetchAddress();
-  return address;
+  if (walletId !== LEDGER) {
+    const { address } = await StellarWalletsKit.fetchAddress();
+    return address;
+  }
+  try {
+    const device = StellarWalletsKit.selectedModule;
+    // Start from a fresh connection to the device, as the kit's own account step does.
+    try { await device.disconnect(); } catch { }
+    const reading = device.getAddresses().then(found => found.map(({ publicKey, index }) => ({ address: publicKey, index })));
+    const picked = chooseAccount ? await chooseAccount(reading) : (await reading)[0].address;
+    if (!picked) return null;
+    // The kit remembers which account is in use. Signing finds the account's place on the device from it.
+    activeAddress.value = picked;
+    return picked;
+  } catch (err) { throw ledgerProblem(err); }
 }
 
 export async function disconnect() {
@@ -143,9 +209,16 @@ export async function walletNetwork() {
 /** Asks the wallet to sign a transaction (this opens the wallet's approval window). Resolves with it, signed. */
 export async function sign(xdr, networkPassphrase, address) {
   await start();
-  const { signedTxXdr } = await StellarWalletsKit.signTransaction(xdr, { networkPassphrase, address });
+  let signedTxXdr;
+  try { ({ signedTxXdr } = await StellarWalletsKit.signTransaction(xdr, { networkPassphrase, address })); }
+  catch (err) { throw usingLedger() ? ledgerProblem(err) : err; }
   if (!signedTxXdr) throw new Error('The wallet didn’t return a signed transaction.');
   return signedTxXdr;
+}
+
+/** What to tell the visitor while a signature is awaited, for a wallet that needs more than "approve it". */
+export function approvalHint() {
+  return usingLedger() ? 'Approve it on your Ledger. The device shows a hash, not the details, and needs “Hash signing” switched on in the Stellar app’s settings.' : '';
 }
 
 /** Calls back with the address (or null) whenever the kit's state changes. */
