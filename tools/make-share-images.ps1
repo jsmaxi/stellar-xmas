@@ -101,8 +101,8 @@ function Add-Text($Gfx, [string]$Text, [string]$Family, [double]$Px, [System.Dra
 
 function Get-Spaced([string]$Text) { ($Text.ToCharArray() -join ' ') }
 
-$serif = Get-FirstFont @('Cormorant Garamond', 'Palatino Linotype', 'Book Antiqua', 'Georgia')
-$mono = Get-FirstFont @('IBM Plex Mono', 'Consolas', 'Courier New')
+$serif = Get-FirstFont @('Old Standard TT', 'Cormorant Garamond', 'Palatino Linotype', 'Book Antiqua', 'Georgia')
+$mono = Get-FirstFont @('Jost', 'Century Gothic', 'IBM Plex Mono', 'Consolas', 'Courier New')
 $OutDir = (Resolve-Path $OutDir).Path
 
 # --- Share image, 1200 x 630 ---

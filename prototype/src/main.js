@@ -289,7 +289,7 @@ function draw(time) {
   // It is left out while a panel is open: the tree moves sideways then, and the caption would run into the header.
   const capY = starY - starR - 15, panelOpen = document.body.classList.contains('composing') || document.body.classList.contains('cataloguing');
   if (capY > 30 && !panelOpen) {
-    ctx.font = '500 11px "IBM Plex Mono", monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.font = '500 11px Jost, Futura, "Century Gothic", sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(168,160,140,0.9)';
     ctx.fillText(closed ? 'C H R I S T M A S   ' + String(SEASON).split('').join(' ') : christmas ? 'M E R R Y   C H R I S T M A S' : 'L I G H T S   O N   2 5   D E C', cx, capY);
     ctx.textAlign = 'start';
