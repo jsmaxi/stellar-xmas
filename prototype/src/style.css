@@ -1692,6 +1692,15 @@ body.resizing .cat {
   letter-spacing: .04em;
 }
 
+/* How long ago a star was charted, at the end of its line in the lists. */
+.rows .when {
+  margin-left: 12px;
+  font: 400 12px/1 var(--label);
+  letter-spacing: .04em;
+  color: var(--mute);
+  white-space: nowrap;
+}
+
 .link.glint {
   color: var(--gold);
   border-bottom-color: rgba(227, 184, 102, .45);

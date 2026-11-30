@@ -607,7 +607,24 @@ function row(e) {
   a.title = 'View this account on Stellar Expert (opens in a new tab)';
   li.append(b, a);
   if (e.shine > 0) li.append(shineChip(e.shine));
+  // When it was charted, said the short way ("3h ago"). The full date and time are there on hovering.
+  const when = document.createElement('time'); when.className = 'when';
+  when.dateTime = new Date(e.at).toISOString(); when.title = new Date(e.at).toLocaleString();
+  when.textContent = ago(e.at);
+  li.append(when);
   return li;
+}
+// How long ago a moment was, briefly: "just now", "5m ago", "3h ago", "2d ago", "3w ago", "4mo ago".
+function ago(time) {
+  const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return minutes + 'm ago';
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + 'h ago';
+  const days = Math.floor(hours / 24);
+  if (days < 7) return days + 'd ago';
+  if (days < 35) return Math.floor(days / 7) + 'w ago';
+  return Math.floor(days / 30) + 'mo ago';
 }
 
 function refresh() {
@@ -1491,6 +1508,8 @@ try {
 } catch (err) { }
 showSeason();
 setInterval(showSeason, 60000);
+// The "latest entries" say how long ago each was charted, so they are written out afresh every minute.
+setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 // A shared link opens on its star. Older links carried the star after a "#"; those still work.
 const linked = Number(new URLSearchParams(location.search).get('star') || (/^#star-(\d+)$/.exec(location.hash) || [])[1]) - 1;
 if (stars.has(linked)) { selected = linked; rot = Math.PI / 2 - selected * GA; }
