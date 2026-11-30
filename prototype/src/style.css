@@ -274,6 +274,37 @@ h1 {
   padding: 18px 30px;
   cursor: pointer;
   transition: background .2s, border-color .2s, color .2s;
+  /* Cut like a plate of the atlas: an engraved line just inside the edge, and a small star on either side
+     of the words (the two pseudo-elements below). */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  outline: 1px solid rgba(10, 14, 26, .3);
+  outline-offset: -5px;
+}
+
+.btn::before,
+.btn::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  transition: transform .35s;
+}
+
+/* The stars turn a little when the button is pointed at. */
+.btn:hover::before,
+.btn:hover::after {
+  transform: rotate(45deg) scale(1.2);
+}
+
+/* The engraved line makes way for the focus ring. */
+.btn:focus-visible {
+  outline: 1px solid var(--cream);
+  outline-offset: 3px;
 }
 
 .btn:hover {
@@ -298,6 +329,16 @@ h1 {
   color: var(--cream);
   background: rgba(10, 14, 26, .6);
   border-color: var(--line);
+  outline-color: var(--hair);
+}
+
+.btn.ghost:hover,
+.btn.ghost:focus-visible {
+  outline-color: rgba(10, 14, 26, .3);
+}
+
+.btn.ghost:focus-visible {
+  outline-color: var(--cream);
 }
 
 .btn.ghost:hover {
@@ -884,6 +925,12 @@ textarea:focus-visible,
   flex: 1;
   padding-left: 12px;
   padding-right: 12px;
+}
+
+/* Two buttons side by side have no room for stars. The engraved line alone marks them. */
+.actions .btn:not(:only-child)::before,
+.actions .btn:not(:only-child)::after {
+  display: none;
 }
 
 .place {
@@ -1535,7 +1582,13 @@ body.resizing .cat {
   color: var(--dim);
   background: rgba(10, 14, 26, .6);
   border-color: var(--line);
+  outline-color: var(--hair);
   cursor: default;
+}
+
+.btn:disabled:hover::before,
+.btn:disabled:hover::after {
+  transform: none;
 }
 
 /* The card for a clicked star. */
@@ -1718,6 +1771,16 @@ body.resizing .cat {
 @media (prefers-reduced-motion: reduce) {
   .card {
     transition: none;
+  }
+
+  .btn::before,
+  .btn::after {
+    transition: none;
+  }
+
+  .btn:hover::before,
+  .btn:hover::after {
+    transform: none;
   }
 }
 

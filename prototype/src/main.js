@@ -132,6 +132,11 @@ let rot = 0.6, vel = 0, rotGoal = null, dragging = false;
 let spin = 1;
 let hover = null, selected = null, chosen = null, step = null, mine = null, labelKey = '';
 let cardKey = '', cardSlot = null, emptyShown = false, burst = null;
+// When the tree on screen was last swapped for another (a switch of network, or a planted tree's stars
+// arriving), in seconds on the animation clock. For a moment after that the tree pops open from its middle.
+let poppedAt = -Infinity;
+const POP = 0.6;
+const pop = () => { poppedAt = performance.now() / 1000; };
 
 // --- Season ---
 // The top star lights on Christmas Day, at the visitor's own midnight, and then stays lit. When charting
@@ -264,6 +269,12 @@ function draw(time) {
 
   // A soft glow behind the tree and a pool of light on the ground give it depth.
   const baseY = top + hc * cp, midY = top + hc * 0.56;
+  // A tree that has just come on screen unfolds from its middle: out to a touch past its full size and back,
+  // its stars fading in on the way. `bloom` is how far open it is (1 when at rest), `fade` how visible.
+  const sincePop = time - poppedAt, popping = !still && sincePop >= 0 && sincePop < POP;
+  const opened = popping ? sincePop / POP : 1;
+  const bloom = popping ? 1 + 2.4 * Math.pow(opened - 1, 3) + 1.4 * Math.pow(opened - 1, 2) : 1;
+  const fade = Math.min(1, opened * 1.8);
   const glow = ctx.createRadialGradient(cx, midY, 0, cx, midY, hc * 0.74);
   glow.addColorStop(0, 'rgba(227,184,102,0.10)');
   glow.addColorStop(0.5, 'rgba(130,160,225,0.05)');
@@ -282,7 +293,7 @@ function draw(time) {
   ctx.setLineDash([]);
 
   for (let k = 1; k <= 5; k++) {
-    const t = k / 5, rx = R * (0.08 + 0.92 * t), cy = top + t * hc * cp;
+    const t = k / 5, rx = R * (0.08 + 0.92 * t) * bloom, cy = midY + (top + t * hc * cp - midY) * bloom;
     ctx.strokeStyle = 'rgba(241,232,212,' + (k === 5 ? 0.2 : 0.08) + ')';
     ctx.beginPath(); ctx.ellipse(cx, cy, rx, rx * sp, 0, 0, TAU); ctx.stroke();
     if (k === 5) {
@@ -324,8 +335,8 @@ function draw(time) {
 
   for (let i = 0; i < N; i++) {
     const r = R * RAD[i], a = i * GA + rot, c = Math.cos(a), s = Math.sin(a);
-    sx[i] = cx + r * c * (1 + 0.16 * s * RAD[i]);
-    sy[i] = top + T[i] * hc * cp + r * s * sp;
+    sx[i] = cx + r * c * (1 + 0.16 * s * RAD[i]) * bloom;
+    sy[i] = midY + (top + T[i] * hc * cp + r * s * sp - midY) * bloom;
     sz[i] = (s + 1) / 2;
   }
 
@@ -333,7 +344,7 @@ function draw(time) {
   for (let i = 0; i < N; i++) {
     if (stars.has(i)) continue;
     // With no stars yet the free places are drawn brighter, so the tree's shape still reads.
-    ctx.globalAlpha = placing ? 0.2 + 0.45 * sz[i] : stars.size ? 0.05 + 0.17 * sz[i] : 0.12 + 0.3 * sz[i];
+    ctx.globalAlpha = (placing ? 0.2 + 0.45 * sz[i] : stars.size ? 0.05 + 0.17 * sz[i] : 0.12 + 0.3 * sz[i]) * fade;
     ctx.beginPath(); ctx.arc(sx[i], sy[i], placing ? 1.3 * scale : 0.95 * scale, 0, TAU); ctx.fill();
   }
 
@@ -341,12 +352,12 @@ function draw(time) {
     const i = e.slot, z = sz[i];
     if (e.veil) {
       // A greeting this page doesn't show still holds its place: a small plain point, no colour, no sparkle.
-      ctx.fillStyle = '#F1E8D4'; ctx.globalAlpha = (0.1 + 0.3 * z) * (placing ? 0.55 : 1);
+      ctx.fillStyle = '#F1E8D4'; ctx.globalAlpha = (0.1 + 0.3 * z) * (placing ? 0.55 : 1) * fade;
       ctx.beginPath(); ctx.arc(sx[i], sy[i], 1.5 * scale, 0, TAU); ctx.fill();
       continue;
     }
     const tw = still ? 1 : 0.84 + 0.16 * Math.sin(time * (1.1 + (i % 7) * 0.23) + i * 12.9898);
-    const alpha = (0.14 + 0.86 * Math.pow(z, 1.4)) * tw * (placing ? 0.55 : 1);
+    const alpha = (0.14 + 0.86 * Math.pow(z, 1.4)) * tw * (placing ? 0.55 : 1) * fade;
     // A star somebody has brightened is a little larger, has a wider halo and grows four rays. All three
     // grow with the number of wallets that brightened it, the first few counting for most, and stop at
     // FULLY_LIT, so no star drowns its neighbours: `lit` is 0 for none, about a quarter for one, a little
@@ -687,6 +698,8 @@ let awaited = null;
 // Puts the current network's tree on screen, and deals with what may have changed since the last look.
 function showTree() {
   const tree = treeFor(network);
+  // A planted tree's stars arriving for the first time is a new tree on screen.
+  if (stars.size === 0 && tree.stars.size > 0) pop();
   stars = tree.stars; arrivals = tree.arrivals; mine = findMine();
   if (selected !== null && !stars.has(selected)) selected = null;
   if (awaited !== null && tree.state === 'ready') {
@@ -728,6 +741,7 @@ function setNetwork(next) {
   hover = null; selected = null; chosen = null; labelKey = ''; awaited = null; quote = null;
   try { localStorage.setItem(NETWORK_KEY, network); } catch (err) { }
   try { history.replaceState(null, '', pageUrl()); } catch (err) { }
+  pop();
   showNetwork(); refresh(); loadTree();
   // Tell the wallet kit too, if its code has already been loaded. A phone wallet connected through
   // WalletConnect is tied to one network, and changing that takes a fresh start: the address bar already
