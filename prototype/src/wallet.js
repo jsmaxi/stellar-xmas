@@ -159,19 +159,47 @@ export async function listWallets() {
   return list;
 }
 
+// Keeps an eye on WalletConnect's own window (the element <w3m-modal>, which carries the class "open" while it
+// is on screen). `closed` resolves with null once the window has been open and is shut again. A wallet that has
+// just approved shuts it too, a moment before its answer arrives, so the window is given a second and a half
+// to prove that is what happened. If the element is ever renamed, `closed` simply never resolves, and
+// connecting works as it did before.
+function watchWalletConnectWindow() {
+  let wasOpen = false, timer = 0, settle = null;
+  const closed = new Promise(resolve => { settle = resolve; });
+  const look = () => {
+    const itsWindow = document.querySelector('w3m-modal');
+    if (itsWindow && itsWindow.classList.contains('open')) { wasOpen = true; clearTimeout(timer); timer = 0; }
+    else if (wasOpen && !timer) timer = setTimeout(() => settle(null), 1500);
+  };
+  const watcher = new MutationObserver(look);
+  watcher.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  look();
+  return { closed, stop() { watcher.disconnect(); clearTimeout(timer); } };
+}
+
 /**
  * Asks the chosen wallet for its address (this is what makes the wallet's own approval window appear).
  *
  * A Ledger holds many accounts, so for it `chooseAccount` is called with a promise of the first ten,
  * [{ address, index }], and must resolve with the address the visitor picks, or null. Resolves with the
- * address in use, or null if no account was picked.
+ * address in use, or null if no account was picked or the wallet's own window was closed without connecting.
  */
 export async function connectWith(walletId, chooseAccount) {
   await start();
   StellarWalletsKit.setWallet(walletId);
   if (walletId !== LEDGER) {
-    const { address } = await StellarWalletsKit.fetchAddress();
-    return address;
+    const asking = StellarWalletsKit.fetchAddress();
+    if (walletId !== WALLET_CONNECT) return (await asking).address;
+    // WalletConnect shows a window of its own, with a QR code. If the visitor closes it without connecting,
+    // the kit goes on waiting for a wallet that will never answer, and the page would wait with it.
+    const itsWindow = watchWalletConnectWindow();
+    // Should the answer turn up after the wait was called off, it is simply not needed any more.
+    asking.catch(() => { });
+    try {
+      const answer = await Promise.race([asking, itsWindow.closed]);
+      return answer ? answer.address : null;
+    } finally { itsWindow.stop(); }
   }
   try {
     const device = StellarWalletsKit.selectedModule;

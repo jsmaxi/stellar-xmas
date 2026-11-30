@@ -10,14 +10,11 @@
   <meta name="description"
     content="A community Christmas tree on the Stellar network. Every star is a greeting stored on-chain, and together they draw the tree. Chart your own star before Christmas.">
 
-  <!-- 
-     To make the site discoverable later:
-       1. Delete the robots meta tag below.
-       2. In robots.txt, change "Disallow: /" to "Allow: /" and add a Sitemap line.
-       3. Add <link rel="canonical"> and <meta property="og:url"> with the final address.
-       4. Make og:image an absolute address (https://your-domain/og-image.png).
-       5. Add "url" to the JSON-LD block below, and publish a sitemap.xml. -->
-  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+  <!-- The site's own address. It is written out in full here, in the share tags and the JSON-LD block below,
+       and in public/robots.txt and public/sitemap.xml. If the site ever moves, change it in all of them.
+       A link to one star (?star=) is the same page as far as search engines go, hence one canonical address;
+       the share-preview function (api/star.js) gives such a link its own share tags. -->
+  <link rel="canonical" href="https://www.arborstellaris.xyz/">
 
   <meta name="theme-color" content="#0A0E1A">
   <meta name="color-scheme" content="dark">
@@ -26,11 +23,12 @@
   <link rel="manifest" href="/site.webmanifest">
 
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://www.arborstellaris.xyz/">
   <meta property="og:site_name" content="Arbor Stellaris">
   <meta property="og:title" content="Arbor Stellaris — a Christmas tree charted by its greetings">
   <meta property="og:description"
     content="Every star is a greeting stored on the Stellar network. Together they draw the tree. Chart your own before Christmas.">
-  <meta property="og:image" content="/og-image.png">
+  <meta property="og:image" content="https://www.arborstellaris.xyz/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt"
@@ -42,6 +40,7 @@
   "@context": "https://schema.org",
   "@type": "WebApplication",
   "name": "Arbor Stellaris",
+  "url": "https://www.arborstellaris.xyz/",
   "description": "A community Christmas tree on the Stellar network. Every star is a greeting stored on-chain, and together they draw the tree.",
   "applicationCategory": "SocialNetworkingApplication",
   "operatingSystem": "Any",

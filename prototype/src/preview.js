@@ -22,8 +22,10 @@ export function withPreview(html, { number, greeting, url, image }) {
   page = content(page, /(<meta\s+property="og:title"\s+content=")[^"]*(")/, 'A star on Arbor Stellaris: No. ' + number);
   page = content(page, /(<meta\s+property="og:description"\s+content=")[^"]*(")/, description);
   if (image) page = content(page, /(<meta\s+property="og:image"\s+content=")[^"]*(")/, image);
-  // The link itself, so a preview points back at this star and not at the bare tree.
-  // (The check looks for a tag with a content, because the page's own comments mention the bare tag.)
-  if (!/<meta\s+property="og:url"\s+content=/.test(page)) page = page.replace(/(<meta\s+property="og:type"[^>]*>)/, (match, tag) => tag + '\n  <meta property="og:url" content="' + escape(url) + '">');
+  // The link itself, so a preview points back at this star and not at the bare tree: the page's own tag is
+  // rewritten, or one is added if the page has none.
+  const ownLink = /(<meta\s+property="og:url"\s+content=")[^"]*(")/;
+  if (ownLink.test(page)) page = content(page, ownLink, url);
+  else page = page.replace(/(<meta\s+property="og:type"[^>]*>)/, (match, tag) => tag + '\n  <meta property="og:url" content="' + escape(url) + '">');
   return page;
 }

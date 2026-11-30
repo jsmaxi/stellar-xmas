@@ -1,7 +1,7 @@
-# To make the site discoverable later:
-#   1. Replace "Disallow: /" with "Allow: /".
-#   2. Add a line:  Sitemap: https://YOUR-DOMAIN/sitemap.xml
-#   3. Remove the robots meta tag in index.html (see the note there).
+# Everybody is welcome to read the tree.
+# If the site ever moves, change the address here, in sitemap.xml and in index.html (see the note there).
 
 User-agent: *
-Disallow: /
+Allow: /
+
+Sitemap: https://www.arborstellaris.xyz/sitemap.xml
