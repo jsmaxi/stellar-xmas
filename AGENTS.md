@@ -86,8 +86,18 @@ Things to keep as they are unless the user asks otherwise:
   plainly that the contract can be upgraded. Keep those statements true if this ever changes.
 - The limits (3 to 140 bytes, 1,000 places, six starlights in the order of `TINTS`) match `prototype/src/main.js`, and the
   error numbers of `Coal` match the `COAL` table there. Change both together.
-- The sets of invisible characters (`is_invisible_ink`, `is_hushed`, `is_a_flag_tag`) match the ones in
-  `prototype/src/moderation.js`. Change both together.
+- The sets of characters that cannot be seen or that stack (`is_invisible_ink`, `is_hushed`, `is_a_tall_hat`,
+  `is_a_flag_tag`, `is_a_real_flag`) match the ones in `prototype/src/moderation.js`. Change both together.
+- `moderation.js` also carries a step-for-step copy of how the contract reads a greeting into words
+  (`asTheContractReads`, for `read_plainly`, `is_wordy` and `has_naughty_words`) and of its key check
+  (`keyOrAddress` and `isRealSecret`, for `key_or_address` and `is_a_real_secret`). That copy is what makes
+  the page refuse everything the contract refuses. Change the two together, line for line.
+- The contract takes only western accents off a letter (`read_plainly`). That is deliberate: with every accent
+  off, innocent words read as listed ones (Polish "spić", Czech "hůře", Slovenian "špic", Turkish "sıkık").
+  A word that is rude only with another accent is listed with it on ("jebać", "amınakoyım").
+- For the contract a word is made of Latin and Cyrillic letters only. Punctuation of every kind, emoji and
+  letters of other alphabets end a word. Inside a longer run of capitals a secret key is recognised by its
+  checksum, so shouting without spaces is not mistaken for one.
 - `contracts/arbor/src/greetings.txt` is the book of test greetings. `cargo test` checks the contract against
   it, and `node tools/check-filters.mjs` checks the page against it and against the contract's own word
   lists. After touching either filter, add lines to the book and run both.

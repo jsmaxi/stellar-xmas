@@ -842,6 +842,75 @@ fn secret_keys_stay_secret() {
 }
 
 #[test]
+fn a_real_key_adds_up_and_a_lookalike_does_not() {
+    // Made from the bytes 1 to 32, so it opens nobody's wallet, but it is packed and summed like a real one.
+    let real = "SAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSBF5K";
+    assert!(is_a_real_secret(real.as_bytes()));
+
+    // Change any one character and the sums no longer come out.
+    for at in 0..real.len() {
+        let mut nearly = real.as_bytes().to_vec();
+        nearly[at] = if nearly[at] == b'A' { b'B' } else { b'A' };
+        assert!(!is_a_real_secret(&nearly), "changed at {at}");
+    }
+    // Too short, too long, or not the right kind of character: not a key.
+    assert!(!is_a_real_secret(&real.as_bytes()[1..]));
+    assert!(!is_a_real_secret((Text::from(real) + "A").as_bytes()));
+    assert!(!is_a_real_secret(real.to_lowercase().as_bytes()));
+    assert!(!is_a_real_secret(b""));
+
+    // The sums are the same ones addresses use, so a real address is a second opinion on the arithmetic:
+    // this is the one the top of the tree was planted from on the test network.
+    assert!(is_a_real_secret(
+        b"GCOV5FCZP52NL2YIKHJY34ED5BPEF6PN2JT3UD2TWWEQSKTFEJWFTMFP"
+    ));
+}
+
+#[test]
+fn the_elf_leaves_most_hats_on() {
+    // With every hat taken off, each of these would read as a word on the list. None of them is one:
+    // to drink up (Polish), may it be no worse (Czech), to the peak (Slovenian), a tight knot (Turkish).
+    for innocent in [
+        "spić śmietankę",
+        "SPIĆ",
+        "ať není hůře",
+        "HŮŘE",
+        "na špic",
+        "sıkık bir düğüm",
+    ] {
+        assert_eq!(verdict(innocent), None, "greeting: {innocent:?}");
+    }
+}
+
+#[test]
+fn every_word_on_the_list_is_written_the_way_the_elf_reads() {
+    // A word the elf would read differently from how it is listed could never be matched.
+    let lists = [
+        NAUGHTY,
+        NAUGHTY_STARTS,
+        NAUGHTY_ENDS,
+        NAUGHTY_MIDDLES,
+        ACTUALLY_FINE,
+    ];
+    for word in lists.into_iter().flatten() {
+        for letter in word.chars() {
+            assert_eq!(read_plainly(letter), letter, "in {word:?}");
+            assert!(
+                is_wordy(letter),
+                "{letter:?} in {word:?} would end the word"
+            );
+            assert!(!is_hushed(letter), "{letter:?} in {word:?} is skipped");
+        }
+    }
+    for (first, second) in NAUGHTY_PAIRS {
+        for letter in first.chars().chain(second.chars()) {
+            assert_eq!(read_plainly(letter), letter, "in {first:?} {second:?}");
+            assert!(is_wordy(letter));
+        }
+    }
+}
+
+#[test]
 fn not_too_quiet_and_not_too_chatty() {
     the_elf_says(&["TooQuiet"], Some(Coal::TooQuiet));
     assert_eq!(verdict(""), Some(Coal::TooQuiet));
@@ -857,7 +926,9 @@ fn not_too_quiet_and_not_too_chatty() {
     assert_eq!(verdict(&"é".repeat(71)), Some(Coal::TooChatty));
 
     // A full page of anything is still read to the end without the elf running out of paper.
-    for letter in ["ß", "Я", "Ё", "🎄", "!", "x", "7", "ok ", "ъ-"] {
+    for letter in [
+        "ß", "Я", "Ё", "🎄", "!", "x", "7", "ok ", "ъ-", "Ć", "İ", "Ÿ", "ı", "…", "“", "a\u{E47}",
+    ] {
         let mut page = letter.repeat(140 / letter.len());
         if page.ends_with(' ') {
             page.pop();
@@ -904,6 +975,23 @@ fn no_scribble_can_knock_the_elf_over() {
         "한",
         "ไ",
         "ก็",
+        "ć",
+        "Ć",
+        "Ł",
+        "Ÿ",
+        "…",
+        "“",
+        "—",
+        "¡",
+        "\u{E47}",
+        "\u{5B7}",
+        "\u{64E}",
+        "\u{483}",
+        "\u{20D7}",
+        "\u{1F3F4}\u{E0067}\u{E0062}",
+        "\u{E0065}\u{E006E}\u{E0067}",
+        "SAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSBF5K",
+        "SBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
         " ",
         "  ",
         ".",

@@ -256,3 +256,64 @@ KeepYourSecrets | SBZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ and G
 fine | SA7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7QZ
 fine | SA7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7A7
 fine | SHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+
+# Rude words leaning on punctuation and pictures. A curly quote, an ellipsis, a dash or a tree is not a
+# letter, and neither is anything from an alphabet the lists have no words in. The word beside it is still a word.
+Naughty | you \u{201C}bitch\u{201D}
+Naughty | what a wanker\u{2026}
+Naughty | merry\u{2014}puta\u{2014}xmas
+Naughty | puta\u{1F384}
+Naughty | \u{1F384}puta\u{1F384}puta\u{1F384}
+Naughty | \u{A1}puta!
+Naughty | \u{AB}merde\u{BB}
+Naughty | merde\u{3002}
+Naughty | puta\u{65E5}\u{672C}
+Naughty | put4,x
+Naughty | kill\u{2014}yourself
+fine | \u{201C}Joy\u{201D} to the world\u{2026} peace\u{2014}love\u{2014}hope \u{1F384}
+fine | Feliz Navidad\u{1F384}Feliz A\u{F1}o\u{1F384}
+fine | \u{AB}Joyeux No\u{EB}l\u{BB} \u{2014} \u{A1}Feliz Navidad!
+
+# Words that are spelled properly only with an accent the contract does not take off. They are on the list
+# with it on. (Taking every accent off would refuse innocent words: see the note on the contract's list.)
+Naughty | jeba\u{107}
+Naughty | JEBA\u{106} to
+Naughty | am\u{131}nakoy\u{131}m
+Naughty | \u{130}BNE
+
+# Flags. The invisible letters after a black flag may spell England, Scotland or Wales and nothing else.
+fine | Alba gu br\u{E0}th \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}
+fine | Come on England \u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}!
+fine | Two flags \u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}
+fine | Ahoy \u{1F3F4}\u{200D}\u{2620}\u{FE0F} and a plain \u{1F3F4}
+Scribble | Hi \u{1F3F4}\u{E0076}\u{E0069}\u{E0073}\u{E0069}\u{E0074}\u{E007F}
+Scribble | Hi \u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073} there
+Scribble | Hi \u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}\u{E0061}
+Scribble | Texas \u{1F3F4}\u{E0075}\u{E0073}\u{E0074}\u{E0078}\u{E007F}
+Scribble | Hi \u{1F3F4}\u{E0067}\u{E0062}
+
+# Stacked marks beyond the everyday accents. The rarer accents that fit on any letter count like the everyday
+# ones (three in a row at most, and words are read through them). The marks of Hebrew, Arabic, Thai and Lao
+# writing may stand four deep, and no deeper.
+fine | \u{E2A}\u{E38}\u{E02}\u{E2A}\u{E31}\u{E19}\u{E15}\u{E4C}\u{E27}\u{E31}\u{E19}\u{E04}\u{E23}\u{E34}\u{E2A}\u{E15}\u{E4C}\u{E21}\u{E32}\u{E2A}
+fine | \u{E17}\u{E35}\u{E48}\u{E19}\u{E35}\u{E48} \u{E19}\u{E49}\u{E33}
+fine | \u{5D7}\u{5B7}\u{5D2} \u{5E9}\u{5C2}\u{5B8}\u{5DE}\u{5B5}\u{5D7}\u{5B7}
+fine | \u{639}\u{650}\u{64A}\u{62F}\u{64C} \u{645}\u{64E}\u{62C}\u{650}\u{64A}\u{62F}\u{64C}
+fine | Four deep: \u{5E9}\u{5C1}\u{5BC}\u{5B8}\u{5A3}
+fine | a\u{20D7} + b\u{20D7}
+Scribble | \u{E01}\u{E47}\u{E47}\u{E47}\u{E47}\u{E47}
+Scribble | Five deep: \u{5E9}\u{5C1}\u{5BC}\u{5B8}\u{5A3}\u{5BD}
+Scribble | \u{E01}\u{E47}\u{E47}\u{301}\u{301}\u{E47}
+Scribble | a\u{20D7}\u{20D7}\u{20D7}\u{20D7}
+Scribble | \u{43E}\u{483}\u{484}\u{485}\u{486}
+Naughty | fu\u{1DC4}ck
+Naughty | \u{431}\u{43B}\u{44F}\u{483}\u{442}\u{44C}
+
+# A secret key pasted hard up against something else. Inside a longer run of capitals, 56 characters count as
+# a key only if they also add up the way a real one does. (This one is made from the bytes 1 to 32.)
+KeepYourSecrets | SAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSBF5K
+KeepYourSecrets | MYKEYISSAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSBF5K
+KeepYourSecrets | SAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSBF5KTHANKS
+KeepYourSecrets | XSAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSBF5K2
+fine | MERRYCHRISTMASANDHAPPYNEWYEARTOEVERYONEONTHEWHOLENETWORKHOHOHOHOHOHOHOHOHOHOHOHO
+fine | XSAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSBF5L2

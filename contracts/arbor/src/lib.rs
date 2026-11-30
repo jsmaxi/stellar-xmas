@@ -580,6 +580,12 @@ fn keep_the_lights_on(env: &Env) {
 /// Whole words the elf refuses. Lower-case, hats off (é is e), and й and ё written as и and е, because that
 /// is how the elf reads them.
 ///
+/// The hats the elf takes off are the western ones (see `read_plainly`). The rest stay on, on purpose:
+/// with every hat off, the Polish "spić" (to drink up) and the Slovenian "špic" (a peak) would read as an
+/// English slur, the Czech "hůře" (worse) as a German insult, and the Turkish "sıkık" (tight) as something
+/// that is not tight at all. So a word that is only spelled properly with such a hat is listed with it
+/// on, next to its bare-headed twin: "jebać", "amınakoyım".
+///
 /// This list is part of the tree's code. Nobody can overrule the elf, and the only way to change the
 /// list is to repot the whole tree (see `upgrade`), which is not done lightly and cannot be done at all
 /// once the key is thrown away. So it is kept to words that are rude in their own language and innocent
@@ -620,10 +626,11 @@ const NAUGHTY: &[&str] = &[
     "cazzo", "vaffanculo", "fanculo", "stronzo", "stronza", "puttana", "zoccola", "mignotta", "minchia",
     "coglione", "coglioni", "frocio", "ricchione", "bastardo", "porcodio",
     // Polish
-    "kurwa", "kurwy", "chuj", "jebac", "jebany", "jebana", "pizda", "dziwka", "cwel",
+    "kurwa", "kurwy", "chuj", "jebac", "jebać", "jebany", "jebana", "pizda", "dziwka", "cwel",
     // Dutch, Turkish
     "klootzak", "godverdomme", "godver", "hoer", "neuken", "kankerlijer", "kutwijf", "siktir", "orospu",
     "sikerim", "sikeyim", "sikik", "yarrak", "yarak", "gavat", "pezevenk", "ibne", "kahpe", "aminakoyim",
+    "amınakoyım",
     // Russian, and Russian in borrowed letters
     "сука", "суки", "сучка", "хуи", "хуя", "пизда", "блять", "блядь", "бля", "ебать", "ебаныи",
     "уебок", "уебки", "уебище", "долбоеб", "дохуя", "нихуя", "нахуя", "гандон", "гондон", "залупа",
@@ -691,33 +698,58 @@ fn read_closely(ink: &[u8]) -> Result<(), Coal> {
     // nothing invisible, nothing that flips the direction of the text to disguise it, no space but the
     // plain one, none of those at either end and no two in a row.
     let mut before = ' ';
-    let mut hushed_in_a_row = 0;
+    let mut stacked = 0;
     let mut anything_to_see = false;
+    // The invisible letters after a 🏴, noted down as they go by, to see whether they spell a real flag.
+    let mut flag = [0u8; FLAG_LETTERS];
+    let mut flag_letters = 0;
     for letter in text.chars() {
         if is_a_flag_tag(letter) {
-            // The little invisible letters that spell out which flag a 🏴 is (Wales, Scotland, England).
-            // Welcome there, and nowhere else.
-            if before != '🏴' && !is_a_flag_tag(before) {
+            // The little invisible letters that spell out which flag a 🏴 is. Welcome right after one, and
+            // nowhere else, and no more of them than a flag needs.
+            if (before != '🏴' && flag_letters == 0) || flag_letters == FLAG_LETTERS {
                 return Err(Coal::Scribble);
             }
-        } else if is_hushed(letter) {
+            flag[flag_letters] = (letter as u32 - 0xE0000) as u8;
+            flag_letters += 1;
+            before = letter;
+            continue;
+        }
+        // Anything else means the flag is finished, and it had better be one of the three that exist.
+        // Otherwise those invisible letters could spell out anything at all, unseen.
+        if flag_letters > 0 {
+            if !is_a_real_flag(&flag[..flag_letters]) {
+                return Err(Coal::Scribble);
+            }
+            flag_letters = 0;
+        }
+        if is_hushed(letter) {
             // Accents and emoji glue are fine in moderation. A tower of them is not.
-            hushed_in_a_row += 1;
-            if hushed_in_a_row > 3 {
+            stacked += 1;
+            if stacked > 3 {
                 return Err(Coal::Scribble);
             }
             // It leaves no mark, so it does not count as what came "before" the next letter either.
             continue;
-        } else if letter.is_control()
-            || is_invisible_ink(letter)
-            || (letter == ' ' && before == ' ')
-        {
-            return Err(Coal::Scribble);
-        } else {
-            hushed_in_a_row = 0;
-            anything_to_see |= letter != ' ';
         }
+        if letter.is_control() || is_invisible_ink(letter) || (letter == ' ' && before == ' ') {
+            return Err(Coal::Scribble);
+        }
+        if is_a_tall_hat(letter) {
+            // The same goes for the marks other alphabets stack on their letters. They are allowed one
+            // more, because honest Hebrew can need four.
+            stacked += 1;
+            if stacked > 4 {
+                return Err(Coal::Scribble);
+            }
+        } else {
+            stacked = 0;
+        }
+        anything_to_see |= letter != ' ';
         before = letter;
+    }
+    if flag_letters > 0 && !is_a_real_flag(&flag[..flag_letters]) {
+        return Err(Coal::Scribble);
     }
     if before == ' ' || !anything_to_see {
         return Err(Coal::Scribble);
@@ -764,11 +796,39 @@ fn is_invisible_ink(letter: char) -> bool {
     )
 }
 
-/// Characters that are allowed but make no mark of their own: accents that sit on the letter before them,
-/// and the glue and selectors that emoji and some scripts need. The elf lets them through and then reads
-/// the greeting as if they were not there, so they cannot be used to hide a word from the list.
+/// Characters that are allowed but make no mark of their own: accents that sit on the letter before them
+/// (the everyday ones, and the rarer sets that can be put on any letter, Latin and Cyrillic included), and
+/// the glue and selectors that emoji and some scripts need. The elf lets them through, three in a row at
+/// most, and then reads the greeting as if they were not there, so they cannot be used to hide a word from
+/// the list.
 fn is_hushed(letter: char) -> bool {
-    matches!(letter, '\u{300}'..='\u{36F}' | '\u{200C}' | '\u{200D}' | '\u{FE00}'..='\u{FE0F}')
+    matches!(
+        letter,
+        '\u{300}'..='\u{36F}' | '\u{483}'..='\u{489}' | '\u{1AB0}'..='\u{1AFF}'
+        | '\u{1DC0}'..='\u{1DFF}' | '\u{20D0}'..='\u{20FF}' | '\u{FE20}'..='\u{FE2F}'
+        | '\u{200C}' | '\u{200D}' | '\u{FE00}'..='\u{FE0F}'
+    )
+}
+
+/// The marks Hebrew, Arabic, Thai and Lao writing puts above and below its letters: vowels, tones and the
+/// like. A letter honestly wears one to three of them, four at a pinch. Piled up by the dozen they climb
+/// out of their own line and scribble over the neighbours' greetings, so the elf counts them.
+///
+/// Only these four: they are the ones the pilers reach for. Other alphabets stack their letters deeper as
+/// a matter of course, and the elf does not want to count wrong in a script it cannot read.
+fn is_a_tall_hat(letter: char) -> bool {
+    matches!(
+        letter,
+        // Hebrew points and accents.
+        '\u{591}'..='\u{5BD}' | '\u{5BF}' | '\u{5C1}' | '\u{5C2}' | '\u{5C4}' | '\u{5C5}' | '\u{5C7}'
+        // Arabic vowel marks and the small signs that go with them.
+        | '\u{610}'..='\u{61A}' | '\u{64B}'..='\u{65F}' | '\u{670}' | '\u{6D6}'..='\u{6DC}'
+        | '\u{6DF}'..='\u{6E4}' | '\u{6E7}' | '\u{6E8}' | '\u{6EA}'..='\u{6ED}'
+        | '\u{8D3}'..='\u{8E1}' | '\u{8E3}'..='\u{8FF}'
+        // Thai and Lao vowels and tone marks.
+        | '\u{E31}' | '\u{E34}'..='\u{E3A}' | '\u{E47}'..='\u{E4E}'
+        | '\u{EB1}' | '\u{EB4}'..='\u{EBC}' | '\u{EC8}'..='\u{ECE}'
+    )
 }
 
 /// The invisible letters that follow a 🏴 to say which flag it is.
@@ -776,9 +836,23 @@ fn is_a_flag_tag(letter: char) -> bool {
     matches!(letter, '\u{E0020}'..='\u{E007F}')
 }
 
+/// How many invisible letters a flag is spelled with: five, and one that says "that is all".
+const FLAG_LETTERS: usize = 6;
+
+/// Whether the invisible letters after a 🏴 spell one of the flags there are: England, Scotland, Wales.
+/// (Spelled as the letters themselves, each minus its cloak of invisibility.)
+fn is_a_real_flag(spelled: &[u8]) -> bool {
+    matches!(spelled, b"gbeng\x7f" | b"gbsct\x7f" | b"gbwls\x7f")
+}
+
 /// Looks for Stellar keys and addresses. They are runs of exactly 56 characters from A-Z and 2-7 (69 for
 /// the long kind of address), standing on their own, and they start in a telling way: S for a secret key,
 /// G, C or M for an address, then one of A to D. So "HOHOHO" twenty-eight times over is still just laughing.
+///
+/// A secret key is also looked for inside a longer run, in case it was pasted hard up against something
+/// else ("MYKEYIS" and then the key). In there, starting the right way is not enough to go on: plenty of
+/// shouting has an S and an A side by side ("MERRYCHRISTMASAND..."). So the 56 characters have to add up
+/// the way a real key's do (see `is_a_real_secret`).
 fn key_or_address(ink: &[u8]) -> Option<Coal> {
     let mut found = None;
     for run in ink.split(|byte| !(byte.is_ascii_uppercase() || (b'2'..=b'7').contains(byte))) {
@@ -787,10 +861,63 @@ fn key_or_address(ink: &[u8]) -> Option<Coal> {
             // A secret key is the worst thing to find, so it wins over anything else in the greeting.
             (56, Some(b'S')) if telling => return Some(Coal::KeepYourSecrets),
             (56, Some(b'G' | b'C')) | (69, Some(b'M')) if telling => found = Some(Coal::NoAdverts),
+            (57.., _) => {
+                let hiding = run.windows(56).any(|stretch| {
+                    stretch[0] == b'S'
+                        && matches!(stretch[1], b'A'..=b'D')
+                        && is_a_real_secret(stretch)
+                });
+                if hiding {
+                    return Some(Coal::KeepYourSecrets);
+                }
+            }
             _ => {}
         }
     }
     found
+}
+
+/// Whether 56 characters are a secret key that could really open a wallet, not just something shaped
+/// like one. Stellar packs a key as 35 bytes, five bits to a character: a marker, the 32 bytes of the key,
+/// and two bytes of sums over the rest. Capitals strung together by chance get the sums right about once
+/// in 65,536 tries, so shouting is safe and a real key is not.
+fn is_a_real_secret(key: &[u8]) -> bool {
+    if key.len() != 56 {
+        return false;
+    }
+    let mut unpacked = [0u8; 35];
+    let (mut bits, mut waiting, mut at) = (0u32, 0, 0);
+    for &letter in key {
+        let five = match letter {
+            b'A'..=b'Z' => letter - b'A',
+            b'2'..=b'7' => letter - b'2' + 26,
+            _ => return false,
+        };
+        // Only the newest dozen bits are ever looked at; older ones are left to fall off the far end.
+        bits = (bits << 5) | u32::from(five);
+        waiting += 5;
+        if waiting >= 8 && at < unpacked.len() {
+            waiting -= 8;
+            unpacked[at] = (bits >> waiting) as u8;
+            at += 1;
+        }
+    }
+    if at != unpacked.len() {
+        return false;
+    }
+    // The sums: sixteen bits, worked out the way Stellar does (it calls them CRC16-XModem).
+    let mut sums: u16 = 0;
+    for &byte in &unpacked[..33] {
+        sums ^= u16::from(byte) << 8;
+        for _ in 0..8 {
+            sums = if sums & 0x8000 != 0 {
+                (sums << 1) ^ 0x1021
+            } else {
+                sums << 1
+            };
+        }
+    }
+    sums == u16::from_le_bytes([unpacked[33], unpacked[34]])
 }
 
 /// Links, things shaped like web addresses, and email addresses. `small` is the greeting in lower case.
@@ -843,6 +970,14 @@ fn read_plainly(letter: char) -> char {
             char::from_u32(letter as u32 + 32).unwrap_or(letter)
         }
         'Ё' => 'ё',
+        // The Turkish capital İ is a plain i that kept its dot on.
+        'İ' => 'i',
+        'Ÿ' => 'ÿ',
+        // Further along the Latin shelf (Ā to ž) capitals and small letters take turns, the capital
+        // first: Ć then ć, Ł then ł. In two stretches of it the small one has the even number, in the
+        // other two the odd one. These letters are made small and no more: their hats stay on.
+        'Ā'..='ķ' | 'Ŋ'..='ŷ' if (letter as u32).is_multiple_of(2) => next_letter(letter),
+        'Ĺ'..='ň' | 'Ź'..='ž' if !(letter as u32).is_multiple_of(2) => next_letter(letter),
         _ => letter,
     };
     match lower {
@@ -866,9 +1001,24 @@ fn read_plainly(letter: char) -> char {
     }
 }
 
-/// Part of a word, as far as the elf is concerned: a to z, or any letter from beyond plain ASCII.
+/// The letter that comes right after this one.
+fn next_letter(letter: char) -> char {
+    char::from_u32(letter as u32 + 1).unwrap_or(letter)
+}
+
+/// Part of a word, as far as the elf is concerned: a letter of the two alphabets its list is written in.
+/// That is Latin (a to z, with or without hats, and the extra letters of the many languages that use it)
+/// and Cyrillic.
+///
+/// Everything else ends a word: punctuation of every kind, curly or straight, emoji, symbols, and the
+/// letters of alphabets the elf has no list for. So a rude word does not get past by leaning on a
+/// “quote”, trailing off… or hugging a 🎄.
 fn is_wordy(letter: char) -> bool {
-    letter.is_ascii_lowercase() || letter as u32 >= 0x80
+    matches!(
+        letter,
+        'a'..='z' | 'À'..='Ö' | 'Ø'..='ö' | 'ø'..='\u{2AF}' | '\u{400}'..='\u{52F}'
+        | '\u{1E00}'..='\u{1EFF}'
+    )
 }
 
 /// Goes through the greeting word by word, looking for anything on the naughty list.
