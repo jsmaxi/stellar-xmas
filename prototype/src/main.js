@@ -164,9 +164,14 @@ function showSeason() {
   const treeHasSaid = !planted(network) || Boolean(treeFor(network).season);
   if (treeHasSaid && tint() >= starlights()) document.querySelector('input[name="tint"][value="1"]').checked = true;
   const n = Math.ceil((LIT_FROM - today()) / 864e5);
-  $('#nights').textContent = closed ? 'Christmas ' + SEASON + ' · charting has closed'
-    : christmas ? 'Merry Christmas · open until ' + lastDay()
-      : n + (n === 1 ? ' night' : ' nights') + ' to Christmas';
+  // Before Christmas this is a figure with a caption, like the count beside it. After, it is a line of words.
+  const nights = $('#nights');
+  if (closed || christmas) nights.textContent = closed ? 'Christmas ' + SEASON + ' · charting has closed' : 'Merry Christmas · open until ' + lastDay();
+  else {
+    const figure = document.createElement('b'), caption = document.createElement('span');
+    figure.textContent = n; caption.textContent = (n === 1 ? 'night' : 'nights') + ' to Christmas';
+    nights.replaceChildren(figure, ' ', caption);
+  }
   showWallet();
   // Whether stars can be brightened depends on the season too, and on what the tree has said about itself.
   showShine(); if (cardSlot !== null) askShone(cardSlot);
@@ -221,6 +226,28 @@ function turnTo(slot) {
   if (still) { rot = Math.PI / 2 - slot * GA; return; }
   const goal = Math.PI / 2 - slot * GA;
   rotGoal = goal + TAU * Math.round((rot - goal) / TAU);
+}
+
+// Each starlight's glow and its four rays are painted once, on small canvases of their own, and stamped onto
+// the tree from there. Painting a glow that fades out smoothly, star by star and frame by frame, would be far
+// too slow for a thousand stars.
+const stamps = [];
+function starlight(tint) {
+  if (stamps[tint]) return stamps[tint];
+  const size = 128, half = size / 2, rgb = TINTS[tint].rgb;
+  const glow = document.createElement('canvas'), rays = document.createElement('canvas');
+  glow.width = glow.height = rays.width = rays.height = size;
+  const g = glow.getContext('2d'), fade = g.createRadialGradient(half, half, 0, half, half, half);
+  for (const [at, strength] of [[0, 1], [0.18, 0.5], [0.42, 0.16], [0.7, 0.04], [1, 0]]) fade.addColorStop(at, 'rgba(' + rgb + ',' + strength + ')');
+  g.fillStyle = fade; g.fillRect(0, 0, size, size);
+  const c = rays.getContext('2d');
+  c.lineWidth = 2.6; c.lineCap = 'round';
+  for (const [x0, y0, x1, y1] of [[2, half, size - 2, half], [half, 2, half, size - 2]]) {
+    const taper = c.createLinearGradient(x0, y0, x1, y1);
+    for (const [at, strength] of [[0, 0], [0.3, 0.25], [0.5, 1], [0.7, 0.25], [1, 0]]) taper.addColorStop(at, 'rgba(' + rgb + ',' + strength + ')');
+    c.strokeStyle = taper; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+  }
+  return stamps[tint] = { glow, rays };
 }
 
 function draw(time) {
@@ -326,14 +353,24 @@ function draw(time) {
     // over half for three, three quarters for five, and 1 from ten on.
     const lit = e.shine > 0 ? Math.min(1, (1 - Math.exp(-e.shine / 4)) / LIT_AT_FULL) : 0;
     const r = (0.9 + e.mag * 1.15) * (0.42 + 0.9 * z) * scale * (1 + 0.25 * lit);
+    const { glow, rays } = starlight(e.tint);
+    // Its glow: faint around every star, wider and stronger around a brightened one, fading out to nothing.
+    const reach = r * (3.4 + 2.4 * lit);
+    ctx.globalAlpha = alpha * (0.2 + 0.45 * lit);
+    ctx.drawImage(glow, sx[i] - reach, sy[i] - reach, reach * 2, reach * 2);
+    // The star itself, with a paler heart on the ones that face the visitor.
     ctx.fillStyle = 'rgb(' + TINTS[e.tint].rgb + ')';
-    if (e.mag > 1.1 || lit) { ctx.globalAlpha = alpha * (0.1 + 0.12 * lit); ctx.beginPath(); ctx.arc(sx[i], sy[i], r * (2.8 + lit), 0, TAU); ctx.fill(); }
     ctx.globalAlpha = alpha;
     ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, TAU); ctx.fill();
+    if (z > 0.5) {
+      ctx.fillStyle = '#FFFDF4'; ctx.globalAlpha = alpha * 0.6;
+      ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 0.45, 0, TAU); ctx.fill();
+    }
+    // Four rays, bright at the star and tapering away.
     if (lit && z > 0.35) {
-      ctx.strokeStyle = 'rgb(' + TINTS[e.tint].rgb + ')'; ctx.lineWidth = 0.6 + 0.5 * lit; ctx.globalAlpha = alpha * (0.5 + 0.35 * lit);
-      const f = r * (2.4 + 2.4 * lit);
-      ctx.beginPath(); ctx.moveTo(sx[i] - f, sy[i]); ctx.lineTo(sx[i] + f, sy[i]); ctx.moveTo(sx[i], sy[i] - f); ctx.lineTo(sx[i], sy[i] + f); ctx.stroke();
+      const f = r * (2.8 + 3.2 * lit);
+      ctx.globalAlpha = alpha * (0.6 + 0.4 * lit);
+      ctx.drawImage(rays, sx[i] - f, sy[i] - f, f * 2, f * 2);
     }
   }
   ctx.globalAlpha = 1;
@@ -437,6 +474,8 @@ function setCard(slot) {
   const e = stars.get(slot), veiled = !!e.veil;
   cardEl.classList.toggle('veiled', veiled);
   $('#card-no').textContent = no(slot) + (slot === mine ? ' · your star' : '');
+  // The same dot on the card. A veiled star is drawn without its colour, so it gets none here either.
+  cardEl.style.setProperty('--tint', veiled ? 'transparent' : 'rgb(' + TINTS[e.tint].rgb + ')');
   $('#card-msg').textContent = veiled ? 'This greeting isn’t shown on this page.' : tidy(e.msg);
   // A veiled star shows no address either: a link to the explorer would lead straight to the words.
   $('#card-addr').hidden = veiled;
@@ -545,6 +584,8 @@ function row(e) {
   const li = document.createElement('li'), b = document.createElement('button');
   b.className = 'row'; b.type = 'button';
   const n = document.createElement('span'); n.className = 'no'; n.textContent = no(e.slot);
+  // A dot of the star's own colour goes before its number (see ".no::before" in the stylesheet).
+  b.style.setProperty('--tint', 'rgb(' + TINTS[e.tint].rgb + ')');
   const g = document.createElement('span'); g.className = 'g'; g.textContent = tidy(e.msg);
   b.append(n, g);
   b.addEventListener('click', () => { closeCat(); select(e.slot, true); });

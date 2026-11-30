@@ -25,6 +25,17 @@
   box-sizing: border-box;
 }
 
+/* Selected text and the typing cursor take the page's gold, not the browser's blue. */
+::selection {
+  background: rgba(227, 184, 102, .32);
+  color: var(--cream);
+}
+
+textarea,
+input {
+  caret-color: var(--gold);
+}
+
 html,
 body {
   height: 100%;
@@ -211,15 +222,22 @@ h1 {
   text-align: right;
 }
 
+/* The header's two figures: how many stars are charted and how many nights are left, each a large numeral
+   over a small caption, the way an atlas plate gives its scale. (On a phone they shrink to one line.) */
 .stat {
-  font: 400 12px/1 var(--label);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 9px;
+  font: 400 11px/1 var(--label);
   letter-spacing: .16em;
   text-transform: uppercase;
   color: var(--dim);
 }
 
 .stat b {
-  font-weight: 500;
+  font: 400 38px/.8 var(--serif);
+  letter-spacing: 0;
   color: var(--cream);
 }
 
@@ -261,6 +279,19 @@ h1 {
 .btn:hover {
   background: var(--cream);
   border-color: var(--cream);
+}
+
+/* A button gives a little when pressed. */
+.btn:active {
+  transform: translateY(1px);
+}
+
+.seg button:hover {
+  color: var(--cream);
+}
+
+.seg button[aria-pressed="true"]:hover {
+  color: var(--ink);
 }
 
 .btn.ghost {
@@ -322,7 +353,7 @@ a.link::after {
 
 .row {
   display: grid;
-  grid-template-columns: 68px 1fr;
+  grid-template-columns: 80px 1fr;
   gap: 8px;
   width: 100%;
   text-align: left;
@@ -338,18 +369,35 @@ a.link::after {
   letter-spacing: .04em;
   color: var(--gold);
   padding-top: 6px;
+  white-space: nowrap;
 }
 
+/* A dot of the star's own colour before its number, in the lists and on its card. */
+.row .no::before,
+.card .no::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--tint, transparent);
+  box-shadow: 0 0 6px var(--tint, transparent);
+  vertical-align: 1px;
+}
+
+/* In the lists a greeting stands upright, as an entry does in a printed catalogue. The slanted hand is kept
+   for the one greeting in front of the visitor: on a star's card, and while writing one. */
 .row .g {
   display: block;
-  font: italic 400 18px/1.25 var(--serif);
+  font: 400 17px/1.3 var(--serif);
   color: var(--cream);
   overflow-wrap: anywhere;
 }
 
 .addr {
   display: inline-block;
-  margin: 5px 0 10px 76px;
+  margin: 5px 0 10px 88px;
   padding-bottom: 2px;
   font: 400 12px/1 var(--label);
   letter-spacing: .04em;
@@ -1467,9 +1515,12 @@ body.resizing .cat {
   }
 }
 
-/* Header pieces that only become layout boxes in the phone header below. */
+/* The two figures side by side, their captions on one line. */
 .stat-line {
-  display: contents;
+  display: flex;
+  align-items: flex-end;
+  gap: 34px;
+  margin: 6px 0 2px;
 }
 
 .wallet-ctl {
@@ -1716,9 +1767,21 @@ body.resizing .cat {
     gap: 6px 14px;
   }
 
+  .stat-line {
+    margin: 0;
+  }
+
   .stat {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 5px;
     font-size: 10px;
     letter-spacing: .1em;
+  }
+
+  .stat b {
+    font: 500 10px/1 var(--label);
+    letter-spacing: inherit;
   }
 
   .wallet-ctl {
