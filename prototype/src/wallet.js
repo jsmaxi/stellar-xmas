@@ -122,15 +122,24 @@ function start() {
   return starting;
 }
 
+// WalletConnect was set up on this visit, and for the other network than the page is on now.
+const walletConnectIsStale = () => walletConnectNetwork !== null && walletConnectNetwork !== network;
+// The visitor is connected right now, and through WalletConnect.
+function usingWalletConnect() {
+  try { return Boolean(activeAddress.value) && StellarWalletsKit.selectedModule.productId === WALLET_CONNECT; } catch { return false; }
+}
+
 /**
  * Points the kit at 'testnet' or 'mainnet'. Wallets that take the network from the app sign for this one.
- * Returns true if the page has to be reloaded for the change to take hold, which is the case when
- * WalletConnect was already set up for the other network.
+ * Returns true if the page has to be reloaded for the change to take hold. That is only so for a visitor who
+ * is connected through WalletConnect: their phone wallet agreed to one network, and a new agreement takes a
+ * fresh start. Everybody else switches without a reload. (If somebody switches and only then chooses
+ * WalletConnect, connectWith() asks them to reload at that point.)
  */
 export function setNetwork(name) {
   network = KIT_NETWORKS[name] || Networks.TESTNET;
   if (started) StellarWalletsKit.setNetwork(network);
-  return walletConnectNetwork !== null && walletConnectNetwork !== network;
+  return walletConnectIsStale() && usingWalletConnect();
 }
 
 /** The address the kit already remembers from an earlier visit, or null. */
@@ -187,6 +196,8 @@ function watchWalletConnectWindow() {
  */
 export async function connectWith(walletId, chooseAccount) {
   await start();
+  // WalletConnect can only be set up once per visit, for one network. After a switch it needs a fresh page.
+  if (walletId === WALLET_CONNECT && walletConnectIsStale()) throw new Error('WalletConnect was set up for the other network on this visit. Reload the page, then connect again');
   StellarWalletsKit.setWallet(walletId);
   if (walletId !== LEDGER) {
     const asking = StellarWalletsKit.fetchAddress();
