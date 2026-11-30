@@ -155,56 +155,151 @@ export function buildOutput(ctx, volume = 0.2) {
   return input;
 }
 
-/** Schedules every note of a tune from `start` (context time). Returns the tune's own bus and its end time. */
-export function scheduleTune(ctx, output, tune, start, times = 2) {
-  const bus = ctx.createGain(), beat = 60 / tune.bpm, notes = parse(tune);
-  const length = notes.reduce((sum, note) => sum + note.beats, 0) * beat;
-  bus.connect(output);
+/**
+ * A tune written out as everything that sounds in it, in order of time. Each sound is either a struck note,
+ * { at, midi, level, ring }, or a shake of sleigh bells, { at, bells } (bells is how loud). 'at' is in seconds
+ * from the tune's start. Returns { sounds, length }, the length in seconds.
+ */
+export function score(tune, times = 2) {
+  const beat = 60 / tune.bpm, notes = parse(tune), sounds = [];
+  const once = notes.reduce((sum, note) => sum + note.beats, 0) * beat;
   // Each tune is played through twice; the tunes are short.
   for (let pass = 0; pass < times; pass++) {
     for (const note of notes) {
       if (note.midi === null) continue;
-      const when = start + pass * length + note.at * beat;
-      strike(ctx, bus, note.midi, when, 0.5, 1.9);
+      const at = pass * once + note.at * beat;
+      sounds.push({ at, midi: note.midi, level: 0.5, ring: 1.9 });
       // The first note of each bar is doubled an octave lower, softly, to give the tune a floor.
-      if (note.barStart) strike(ctx, bus, note.midi - 12, when, 0.22, 2.6);
+      if (note.barStart) sounds.push({ at, midi: note.midi - 12, level: 0.22, ring: 2.6 });
     }
     // Sleigh bells keep time underneath, a little stronger at the start of each bar.
-    const beats = Math.round(length / beat);
+    const beats = Math.round(once / beat);
     for (let b = 0; b < beats; b++) {
       const inBar = b - tune.pickup, downbeat = inBar >= 0 && inBar % tune.bar === 0;
       if (tune.bells === 'bar' ? !downbeat : tune.bells !== 'beat') continue;
-      jingle(ctx, bus, start + pass * length + b * beat, downbeat ? (tune.bells === 'bar' ? 0.05 : 0.1) : 0.06);
+      sounds.push({ at: pass * once + b * beat, bells: downbeat ? (tune.bells === 'bar' ? 0.05 : 0.1) : 0.06 });
     }
   }
-  return { bus, end: start + times * length };
+  sounds.sort((a, b) => a.at - b.at);
+  return { sounds, length: times * once };
 }
+
+// How far ahead of the music its notes are made ready, and how often the player looks whether more are due,
+// both in seconds. Far enough ahead that a browser slowing a hidden tab's timers down to one a second never
+// leaves a gap; near enough that only a handful of notes exist at any moment. (Making a whole tune ready at
+// once meant about two thousand sound generators at a time, and weaker devices crackled under them.)
+const AHEAD = 2.5, LOOK_EVERY = 0.4;
+// The pause between two tunes, and how long a tune's last notes go on ringing after its end.
+const PAUSE = 1.3, RING_OUT = 4;
+// A gap this long between two looks means the device slept or the page was frozen. Browsers sometimes come
+// back from that with their sound garbled, and stay that way, so the player then starts over with new equipment.
+const LONG_NAP = 20;
 
 /**
  * The playlist player. Plays the tunes in order, forever, starting from a random one.
- * `onChange` is called whenever the tune or the playing state changes.
+ * 'onChange' is called whenever the tune or the playing state changes.
  */
 export function createPlayer(onChange = () => { }) {
-  let ctx = null, output = null, current = null, timer = null, wanted = false, playing = false, title = '';
+  let ctx = null, output = null, wanted = false, playing = false, title = '';
   let index = Math.floor(Math.random() * TUNES.length);
+  // The tune being played: { name, sounds, next, start, end, bus, announced }, with 'next' the first sound not
+  // yet made ready. 'fading' is the tune before it, kept until its last notes have rung out.
+  let piece = null, fading = null;
+  let ticker = null, settling = null, lastLook = 0, lastTime = -1, stuck = 0, quietSince = 0, stale = false;
 
-  function playNext(at) {
+  function begin(at) {
     const tune = TUNES[index];
     index = (index + 1) % TUNES.length;
-    current = scheduleTune(ctx, output, tune, Math.max(at, ctx.currentTime + 0.1));
-    title = tune.name;
-    onChange();
-    // Wake up a second before this tune ends to line up the next one after a short pause.
-    const end = current.end;
-    timer = setTimeout(() => playNext(end + 1.3), Math.max(0, (end - ctx.currentTime - 1) * 1000));
+    const { sounds, length } = score(tune), bus = ctx.createGain();
+    bus.connect(output);
+    if (fading) fading.bus.disconnect();
+    fading = piece;
+    piece = { name: tune.name, sounds, next: 0, start: at, end: at + length, bus, announced: false };
+  }
+
+  // Runs a few times a second while the music plays: makes ready whatever sounds within the next moments.
+  function look() {
+    const wall = Date.now() / 1000;
+    if (lastLook && wall - lastLook > LONG_NAP) stale = true;
+    lastLook = wall;
+    // After a long nap, start afresh. While the page is still out of sight that can wait until it is looked at
+    // again: a hidden page may only get to run once a minute, and would start over every time.
+    if (stale && !document.hidden) { startOver(); return; }
+
+    if (ctx.state !== 'running') {
+      // Something outside the page has paused the sound (a phone call, the browser itself). Ask for it back,
+      // and if it doesn't come within a couple of seconds, say so: the page then waits for a tap.
+      ctx.resume().catch(() => { });
+      if (!quietSince) quietSince = wall;
+      else if (wall - quietSince > 2) { rest(); onChange(); }
+      return;
+    }
+    quietSince = 0;
+    const now = ctx.currentTime;
+    // The clock of a working audio context always moves. One that stands still is broken.
+    if (now !== lastTime) stuck = 0;
+    else if (++stuck >= 4) { startOver(); return; }
+    lastTime = now;
+
+    if (fading && now > fading.end + RING_OUT) { fading.bus.disconnect(); fading = null; }
+    for (;;) {
+      if (!piece || piece.next >= piece.sounds.length) {
+        // Line up the next tune after a short pause, once that moment is near enough.
+        const from = piece ? piece.end + PAUSE : now + 0.15;
+        if (piece && from > now + AHEAD) break;
+        begin(Math.max(from, now + 0.1));
+        continue;
+      }
+      const sound = piece.sounds[piece.next], when = piece.start + sound.at;
+      if (when > now + AHEAD) break;
+      piece.next++;
+      // A note whose moment has passed is left out, never played late. After a hiccup the tune carries on
+      // from where it should be by now, instead of every missed note sounding at once.
+      if (when < now + 0.01) continue;
+      if (sound.bells) jingle(ctx, piece.bus, when, sound.bells);
+      else strike(ctx, piece.bus, sound.midi, when, sound.level, sound.ring);
+    }
+    if (!piece.announced && now >= piece.start - 0.4) { piece.announced = true; title = piece.name; onChange(); }
+  }
+
+  // Stops looking. The tune keeps its place, so it can carry on from there.
+  function rest() {
+    clearInterval(ticker); ticker = null;
+    playing = false; quietSince = 0; stuck = 0; lastLook = 0; lastTime = -1;
   }
 
   // Browsers keep an audio context suspended until the visitor has interacted with the page.
   function sync() {
-    if (wanted && !playing && ctx.state === 'running') { playing = true; playNext(ctx.currentTime + 0.15); }
+    if (!ctx || !wanted || playing || ctx.state !== 'running') return;
+    playing = true;
+    ticker = setInterval(look, LOOK_EVERY * 1000);
+    look();
+    onChange();
   }
 
-  return {
+  // Throws the audio equipment away and builds it anew. The tune that was on starts again from its top.
+  function startOver() {
+    const old = ctx;
+    if (piece) index = (index + TUNES.length - 1) % TUNES.length;
+    rest();
+    piece = fading = null; title = ''; stale = false;
+    ctx = null; output = null;
+    old.removeEventListener('statechange', sync);
+    try { Promise.resolve(old.close()).catch(() => { }); } catch (err) { }
+    onChange();
+    if (wanted) player.start();
+  }
+
+  // New headphones or speakers can garble the sound in the same way. Where the browser says when that happens
+  // (not all do), the same remedy is applied, a moment after the change has settled.
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', () => {
+      clearTimeout(settling);
+      settling = setTimeout(() => { if (ctx && playing) startOver(); }, 800);
+    });
+  }
+
+  const player = {
     /** Call from a click or key press. Safe to call again. */
     start() {
       wanted = true;
@@ -220,13 +315,17 @@ export function createPlayer(onChange = () => { }) {
     },
     stop() {
       wanted = false;
-      if (!ctx || !playing) return;
-      playing = false; title = '';
-      clearTimeout(timer);
-      // Fade the tune out quickly, then drop it so none of its remaining notes can sound later.
-      const old = current.bus;
-      old.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
-      setTimeout(() => { old.disconnect(); if (!wanted) ctx.suspend(); }, 400);
+      if (!ctx) return;
+      rest();
+      title = '';
+      // Fade whatever is sounding out quickly, then drop it so none of its waiting notes can sound later.
+      const old = ctx, leaving = [piece, fading].filter(Boolean);
+      piece = fading = null;
+      for (const one of leaving) one.bus.gain.setTargetAtTime(0, old.currentTime, 0.05);
+      setTimeout(() => {
+        for (const one of leaving) one.bus.disconnect();
+        if (!wanted && ctx === old) old.suspend();
+      }, 400);
       onChange();
     },
     /** A short rising flourish for the moment a star is charted. Silent unless the music is playing. */
@@ -237,4 +336,5 @@ export function createPlayer(onChange = () => { }) {
     get playing() { return playing; },
     get title() { return title; },
   };
+  return player;
 }

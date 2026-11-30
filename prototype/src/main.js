@@ -1395,7 +1395,8 @@ const player = createPlayer(showMusic);
 function showMusic() {
   const button = $('#music'), held = musicOn && !player.playing;
   // Once it is actually playing there is nothing left to wait for.
-  if (player.playing) listen(false);
+  // On but silent (not started yet, or the browser took the sound away): the next tap brings it back.
+  if (player.playing) listen(false); else if (musicOn) listen(true);
   const label = !musicOn ? 'Music is off. Turn it on'
     : held ? 'Music is on and starts when you click or tap the page'
       : 'Now playing: ' + player.title + '. Turn the music off';
