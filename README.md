@@ -95,6 +95,16 @@ power: `upgrade` replaces the contract's code, to fix a fault found after deploy
 since new code is not bound by what the old code promised. Every upgrade is announced by an event, `gardener`
 says who holds the power, and `seal` gives it up for good.
 
+### Deployed trees
+
+| Network | Contract | Season (UTC) |
+|---|---|---|
+| Mainnet | [`CCSTXN2S76TSLQ5KZ3HBZCB3HFBH2AN4EWAMFUKAHTOCXIIQPR5PC4V7`](https://stellar.expert/explorer/public/contract/CCSTXN2S76TSLQ5KZ3HBZCB3HFBH2AN4EWAMFUKAHTOCXIIQPR5PC4V7) | 1 December 2026 to the end of 6 January 2027 |
+| Testnet | [`CAIGLAKGLRWLA562XEMXJXN23CWEJYD4XXKTDHNEUB4H4K5U4QESBWBU`](https://stellar.expert/explorer/testnet/contract/CAIGLAKGLRWLA562XEMXJXN23CWEJYD4XXKTDHNEUB4H4K5U4QESBWBU) | Open since 29 November 2026, to the end of 6 January 2027 |
+
+Both run the same code. The addresses the site actually uses are in
+[`prototype/src/config.js`](prototype/src/config.js).
+
 ### Planting the tree
 
 Deploy the contract. Four things are decided here, once. The contract has no function to change them:
