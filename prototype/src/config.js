@@ -18,7 +18,13 @@
 // end of 6 January 2027. This tree takes six starlights, can be brightened, and can be upgraded by its gardener.
 // (Two earlier testnet trees are left behind: CAG5MWVD…MCYP, with three starlights, no brightening and no
 // upgrades, and CCFMHSUU…TWAS, which opened only on 1 December.)
-const PLANTED = { testnet: 'CAIGLAKGLRWLA562XEMXJXN23CWEJYD4XXKTDHNEUB4H4K5U4QESBWBU', mainnet: '' };
+//
+// mainnet: planted on 1 December 2026 by the "arbor-main" identity (GDWN7CUQ…UHTB), with the same code as the
+// testnet tree. Open from 1 December 2026 until the end of 6 January 2027 (UTC).
+const PLANTED = {
+  testnet: 'CAIGLAKGLRWLA562XEMXJXN23CWEJYD4XXKTDHNEUB4H4K5U4QESBWBU',
+  mainnet: 'CCSTXN2S76TSLQ5KZ3HBZCB3HFBH2AN4EWAMFUKAHTOCXIIQPR5PC4V7',
+};
 
 // The Soroban RPC servers the page reads from and sends through. They are tried in order: if the first
 // doesn't answer, the next one is asked. All of them are public servers that need no key.

@@ -37,8 +37,9 @@ const NETWORKS = {
 // True only for the networks listed above. A plain NETWORKS[name] lookup would also accept words like
 // "constructor", which every object answers to, and a link carrying one would break the page.
 const known = name => typeof name === 'string' && Object.hasOwn(NETWORKS, name);
-// What a first-time visitor sees. Change to 'mainnet' once the real tree is live there.
-const DEFAULT_NETWORK = 'testnet';
+// What a first-time visitor sees: the real tree on the main network. (Somebody who has chosen a network
+// before keeps their choice, and a link that names a network wins over both.)
+const DEFAULT_NETWORK = 'mainnet';
 const NETWORK_KEY = 'arbor-network';
 // A link's ?network= wins, then the visitor's last choice, then the default.
 function startingNetwork() {

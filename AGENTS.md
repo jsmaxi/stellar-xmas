@@ -59,6 +59,10 @@ deploy fails. `--first_call` and `--last_call` are the season, in seconds since 
 1 December 2026 to the end of 6 January 2027; a `first_call` in the past opens the tree at once), and
 `--greeting` is what the top star says. No function changes any of the four after deploying. `stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
 
+On mainnet, add `--inclusion-fee 100000` (a ceiling of 0.01 XLM) to commands that send a transaction. The CLI's
+default offer of 100 stroops is refused with `TxInsufficientFee` when the network is busy. The page makes its own
+offer from the network's recent fees (`inclusionBid` in `prototype/src/chain.js`).
+
 ## The `arbor` contract
 
 The greeting tree. One star per wallet, one star per branch, 1,000 branches.

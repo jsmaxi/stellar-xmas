@@ -191,6 +191,22 @@ export async function readStar(network, place) {
 
 // --- Charting ---
 
+// What to offer the network for taking the transaction at all, in stroops (ten million to one XLM). This is
+// apart from what the contract call itself costs, and it is a ceiling: the network charges the going rate,
+// not the offer. The bare minimum of 100 is not enough when the network is busy (the main network turned
+// a transaction with it down on the day the tree was planted), so the offer is twice what nine in ten
+// recent contract transactions paid, never under 1,000 and never over 100,000 (0.01 XLM).
+const LEAST_BID = 1000, MOST_BID = 100000;
+async function inclusionBid(rpcServer) {
+  try {
+    const busy = Number((await rpcServer.getFeeStats()).sorobanInclusionFee.p90);
+    if (Number.isFinite(busy) && busy > 0) return String(Math.min(MOST_BID, Math.max(LEAST_BID, Math.ceil(busy * 2))));
+  } catch (err) {
+    // A server that can't say gets a comfortable offer instead of a guess at the minimum.
+  }
+  return String(LEAST_BID * 10);
+}
+
 /**
  * Works out what charting this star would cost, without sending anything. The contract runs all its checks
  * here, so a greeting it would refuse, a place that has just been taken or a wallet that already has a star
@@ -224,7 +240,7 @@ async function prepare(network, source, ...call) {
         if (err && (err.code === 404 || /not found/i.test(String(err.message || err)))) throw new ChainProblem('no-account', 'This wallet has no account on this network yet.');
         throw err;
       }
-      const draft = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: CHAIN[network].passphrase })
+      const draft = new TransactionBuilder(account, { fee: await inclusionBid(rpcServer), networkPassphrase: CHAIN[network].passphrase })
         .addOperation(new Contract(CHAIN[network].contract).call(...call)).setTimeout(VALID_FOR).build();
       const simulation = await rpcServer.simulateTransaction(draft);
       if (rpc.Api.isSimulationError(simulation)) throw refusal(simulation.error);
