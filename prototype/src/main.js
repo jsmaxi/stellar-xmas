@@ -132,6 +132,9 @@ let rot = 0.6, vel = 0, rotGoal = null, dragging = false;
 // way the visitor last turned it.
 let spin = 1;
 let hover = null, selected = null, chosen = null, step = null, mine = null, labelKey = '';
+// A place the visitor asked for by number that turned out to be taken: its star is ringed on the tree while
+// the sheet says what it carries. Cleared as soon as a place is chosen or the step is left.
+let peek = null;
 let cardKey = '', cardSlot = null, emptyShown = false, burst = null;
 // When the tree on screen was last swapped for another (a switch of network, or a planted tree's stars
 // arriving), in seconds on the animation clock. For a moment after that the tree pops open from its middle.
@@ -413,6 +416,10 @@ function draw(time) {
   if (mine !== null) { ctx.strokeStyle = 'rgba(227,184,102,0.75)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sx[mine], sy[mine], 7 * scale, 0, TAU); ctx.stroke(); }
 
   const drafting = (step === 'place' || step === 'sign' || step === 'sending') && chosen !== null;
+  if (placing && peek !== null && stars.has(peek)) {
+    ctx.strokeStyle = 'rgba(241,232,212,0.8)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(sx[peek], sy[peek], 11, 0, TAU); ctx.stroke();
+  }
   if (placing && hover !== null && hover !== chosen) {
     ctx.strokeStyle = 'rgba(241,232,212,0.6)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(sx[hover], sy[hover], 9, 0, TAU); ctx.stroke();
@@ -816,12 +823,14 @@ function suggest() {
 }
 function showPlace() {
   $('#place-err').textContent = '';
+  peek = null; $('#pick-taken').hidden = true;
   $('#place-no').textContent = no(chosen);
   $('#place-where').textContent = 'In ' + where(chosen) + '. Tap any faint point on the tree to move it.';
   turnTo(chosen);
 }
 function setStep(s) {
   step = s;
+  if (s !== 'place') { peek = null; $('#pick-taken').hidden = true; }
   const order = ['write', 'place', 'sign'], at = s === 'sending' || s === 'done' ? 3 : order.indexOf(s);
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.pane === s));
   document.querySelectorAll('#steps li').forEach((li, i) => { li.classList.toggle('on', i === at); li.classList.toggle('done', i < at); });
@@ -1290,6 +1299,27 @@ $('#notice-close').addEventListener('click', closeNotice);
 noticeEl.addEventListener('click', e => { if (e.target === noticeEl) closeNotice(); });
 $('#to-place').addEventListener('click', () => { if (validate()) setStep('place'); });
 $('#reroll').addEventListener('click', () => { chosen = suggest(); showPlace(); });
+// Choosing a place by typing its number. A free place becomes the draft's place. A taken one is shown on
+// the tree, with what its star says, and the draft stays where it was.
+$('#pick').addEventListener('submit', event => {
+  event.preventDefault();
+  const box = $('#pick-no'), note = $('#pick-taken');
+  // "No. 233" and "233" mean a number, and so does the last place however its thousand is written.
+  const typed = box.value.trim().replace(/^no\.?\s*/i, '').replace(/^1[,.\s]000$/, '1000');
+  peek = null; note.hidden = true; $('#place-err').textContent = '';
+  if (!/^\d{1,4}$/.test(typed) || Number(typed) < 1 || Number(typed) > N) {
+    $('#place-err').textContent = 'Type a number from 1 to ' + N.toLocaleString('en-US') + '.';
+    return;
+  }
+  const slot = Number(typed) - 1, there = stars.get(slot);
+  if (!there) { chosen = slot; hover = null; box.value = ''; box.blur(); showPlace(); return; }
+  // Taken. A veiled star keeps its words to itself here as everywhere else.
+  $('#pick-taken-line').textContent = no(slot) + ' is already taken.' + (there.veil ? '' : ' It says:');
+  $('#pick-taken-msg').textContent = there.veil ? '' : tidy(there.msg);
+  $('#pick-taken-msg').hidden = !!there.veil;
+  note.hidden = false;
+  peek = slot; turnTo(slot); box.select();
+});
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
   // Leaving the sign step throws the fee quote away, so that coming back asks the network afresh. That is
   // when a place somebody else has taken in the meantime is found out.

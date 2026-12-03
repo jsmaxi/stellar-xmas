@@ -241,6 +241,16 @@
       <p class="hint-text" id="place-where"></p>
       <p class="err" id="place-err" role="alert"></p>
       <button class="link" id="reroll">Pick another for me</button>
+      <form class="pick" id="pick" novalidate>
+        <label class="eyebrow" for="pick-no">Or choose a number</label>
+        <span class="pick-row">
+          <input class="pick-no" id="pick-no" type="text" inputmode="numeric" autocomplete="off" maxlength="6"
+            placeholder="1 to 1,000" aria-describedby="place-err">
+          <button class="link" type="submit">Go to it</button>
+        </span>
+      </form>
+      <p class="pick-taken" id="pick-taken" role="status" hidden><span id="pick-taken-line"></span><q
+          id="pick-taken-msg"></q></p>
       <div class="actions">
         <button class="btn ghost" data-go="write">Back</button>
         <button class="btn" data-go="sign">Continue</button>
